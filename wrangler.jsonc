@@ -1,10 +1,11 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bloxtip",
-  "main": "/asset.js",
-  "not_found_handling": "404-page"
+  "main": "./asset.js",
+  "compatibility_date": "2026-12-05",
   "assets": {
-    "directory": ".",
-    "binding": "ASSETS"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page"
   }
 }
