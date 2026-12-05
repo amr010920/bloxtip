@@ -1,10 +1,9 @@
-<!doctype html>
-<html class="light" dir="ltr" lang="en" style="height: 100%;">
-<head>
+<html class="light" dir="ltr" lang="en" style="height: 100%;"><head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Promo Codes - Bloxtip</title>
   <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/Untitled-removebg-preview.png">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root { --theme-navbar-bg: #0074BD; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,84 +37,59 @@
     <div class="promo-card">
       <h2>Redeem Promo Codes</h2>
       <p>Type your promo code below to claim free Robux directly saved to your account!</p>
-      <input type="text" id="promo-code-input" class="promo-input" placeholder="Enter code (e.g., discordmem12)">
+      <input type="text" id="promo-code-input" class="promo-input" placeholder="Enter promo code">
       <button class="promo-btn" onclick="redeemPromoCode()">Redeem Code</button>
       <br>
-      <a href="./index.html" class="back-link">&larr; Return to Home</a>
+      <a href="./index.html" class="back-link">← Return to Home</a>
     </div>
   </main>
 
   <script>
-    const ROBUX_BIN_ID = "6ada423bac6210605a499e4e";
-    const ACCOUNTS_BIN_ID = "6ad782eeac6210605a429ed7";
-    const JSONBIN_API_KEY = "$2a$10$bNwAOC5k1cJUHBKMRNfTOOMf88mvTl0feXXMT4xHxl4Gt/ORSwEmi";
-    const ROBUX_URL = `https://api.jsonbin.io/v3/b/${ROBUX_BIN_ID}`;
-    const ACCOUNTS_URL = `https://api.jsonbin.io/v3/b/${ACCOUNTS_BIN_ID}`;
+    const SUPABASE_URL = 'https://hdpxjesfeawnntjzttwj.supabase.co/';
+    const SUPABASE_ANON_KEY = 'sb_publishable_rP30CJxvlgsSxAX73v2DNg_Cn0klwkX';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    let cachedRobux = {};
+    const PROMO_REWARDS = {
+      [atob('ZGlzY29yZDEwMA==')]: 350
+    };
+
+    let currentUser = localStorage.getItem('bloxtip_username') || localStorage.getItem('bloxtip_guest_name') || '';
+    let userRobux = 0;
     let redeemedCodes = JSON.parse(localStorage.getItem('bloxtip_redeemed_codes') || '[]');
 
-    async function syncUserToJSONBin(username) {
-      if (!username) return;
-      try {
-        const res = await fetch(ACCOUNTS_URL + "/latest", { headers: { "X-Master-Key": JSONBIN_API_KEY } });
-        let recordData = res.ok ? (await res.json()).record || {} : {};
-        let users = recordData.users || [];
-        if (!users.some(u => u.username && u.username.toLowerCase() === username.toLowerCase())) {
-          users.push({ username, avatar: "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/guestpfp.png", joined: new Date().toLocaleDateString() });
-          recordData.users = users;
-          await fetch(ACCOUNTS_URL, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_API_KEY },
-            body: JSON.stringify(recordData)
-          });
-        }
-      } catch (e) {}
-    }
-
-    async function loadRobuxData() {
-      try {
-        const res = await fetch(ROBUX_URL + "/latest", { headers: { "X-Master-Key": JSONBIN_API_KEY } });
-        if (res.ok) {
-          const data = await res.json();
-          cachedRobux = data.record.robux || data.record || {};
-        }
-      } catch (e) {}
-    }
-
-    function getUserRobux(username) {
-      if (!username) return 0;
-      const lower = username.toLowerCase();
-      if (cachedRobux[lower] === undefined) {
-        cachedRobux[lower] = 0;
-        setUserRobux(username, 0);
+    async function loadAccountBalance() {
+      if (!currentUser) {
+        document.getElementById('nav-robux-bal').textContent = 0;
+        return;
       }
-      return cachedRobux[lower];
-    }
 
-    async function setUserRobux(username, amount) {
-      if (!username) return;
-      cachedRobux[username.toLowerCase()] = parseInt(amount, 10) || 0;
-      try {
-        await fetch(ROBUX_URL, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_API_KEY },
-          body: JSON.stringify({ robux: cachedRobux })
-        });
-      } catch (e) {}
+      const { data, error } = await supabaseClient
+        .from('accounts')
+        .select('robux')
+        .eq('username', currentUser)
+        .single();
+
+      if (!error && data) {
+        userRobux = parseInt(data.robux, 10) || 0;
+        document.getElementById('nav-robux-bal').textContent = userRobux;
+      } else {
+        userRobux = 0;
+        document.getElementById('nav-robux-bal').textContent = 0;
+      }
     }
 
     async function redeemPromoCode() {
       const input = document.getElementById('promo-code-input');
       const code = input.value.trim().toLowerCase();
+
       if (!code) {
         alert("Please enter a promo code.");
         return;
       }
 
-      const activeUser = localStorage.getItem('bloxtip_username') || localStorage.getItem('bloxtip_guest_name');
-      if (!activeUser) {
-        alert("You must be logged in or active as a guest to redeem promo codes.");
+      currentUser = localStorage.getItem('bloxtip_username') || localStorage.getItem('bloxtip_guest_name') || '';
+      if (!currentUser) {
+        alert("You must be logged in to redeem promo codes.");
         return;
       }
 
@@ -124,28 +98,36 @@
         return;
       }
 
-      if (code === 'discordmem12') {
-        const currentBalance = getUserRobux(activeUser);
-        const newBalance = currentBalance + 500;
-        await setUserRobux(activeUser, newBalance);
-
-        redeemedCodes.push(code);
-        localStorage.setItem('bloxtip_redeemed_codes', JSON.stringify(redeemedCodes));
-
-        alert("Success! 500 Robux added to your account and saved to the private JSONBin!");
-        input.value = '';
-        document.getElementById('nav-robux-bal').textContent = newBalance;
-      } else {
+      const reward = PROMO_REWARDS[code];
+      if (!reward) {
         alert("Invalid promo code.");
+        return;
       }
+
+      await loadAccountBalance();
+      const newBalance = userRobux + reward;
+
+      const { error: updateError } = await supabaseClient
+        .from('accounts')
+        .update({ robux: newBalance })
+        .eq('username', currentUser);
+
+      if (updateError) {
+        alert("Failed to update Robux balance in Supabase.");
+        return;
+      }
+
+      userRobux = newBalance;
+      document.getElementById('nav-robux-bal').textContent = newBalance;
+
+      redeemedCodes.push(code);
+      localStorage.setItem('bloxtip_redeemed_codes', JSON.stringify(redeemedCodes));
+
+      alert(`Success! ${reward} Robux added to your account!`);
+      input.value = '';
     }
 
-    window.onload = async () => {
-      await loadRobuxData();
-      let activeUser = localStorage.getItem('bloxtip_username') || localStorage.getItem('bloxtip_guest_name') || 'Guest';
-      await syncUserToJSONBin(activeUser);
-      document.getElementById('nav-robux-bal').textContent = getUserRobux(activeUser);
-    };
+    window.addEventListener('DOMContentLoaded', loadAccountBalance);
   </script>
-</body>
-</html>
+
+</body></html>
