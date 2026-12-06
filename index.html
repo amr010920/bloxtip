@@ -1,30 +1,31 @@
-<html><head data-machine-id="WEB1300">
-<title>Home - Bloxtip</title>
-<meta http-equiv="X-UA-Compatible" content="IE=edge,requiresActiveX=true">
+<!DOCTYPE html>
+<html lang="en">
+<head data-machine-id="WEB1300">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+<title>Home - Bloxtip</title>
 <meta name="author" content="amr010920">
 <meta name="description" content="Bloxtip is a global platform that brings people together through play.">
 <meta name="keywords" content="free games, online games, building games, virtual worlds, free mmo, gaming cloud, physics engine">
 
+<!-- Preconnect to external origins immediately -->
+<link rel="preconnect" href="https://hdpxjesfeawnntjzttwj.supabase.co" crossorigin>
+<link rel="preconnect" href="https://static.rbxcdn.com" crossorigin>
+<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+<link rel="dns-prefetch" href="https://hdpxjesfeawnntjzttwj.supabase.co">
+<link rel="dns-prefetch" href="https://static.rbxcdn.com">
+<link rel="dns-prefetch" href="https://raw.githubusercontent.com">
+
 <link href="https://raw.githubusercontent.com/amr010920/bloxtip/images/more/Untitled-removebg-preview.png" rel="icon">
 <link rel="stylesheet" href="https://static.rbxcdn.com/css/leanbase___44d3ec635baa2fbff8aed61cdea7301b_m.css/fetch">
 <link rel="stylesheet" href="https://static.rbxcdn.com/css/page___ddf27612a36eda6cc492d0930642e0d7_m.css/fetch">
-<link rel="stylesheet" href="https://chatsite.roblox.com/chat/7c264a14-3d57-4980-8e65-78700cf1a4c1/get-css-bundle">
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-<style type="text/css">
+<style>
 .nvx-logo-img {
     height: 26px;
     width: auto;
     display: inline-block;
     vertical-align: middle;
-}
-.nvx-banner-logo {
-    height: 34px;
-    width: auto;
-    margin-left: auto;
 }
 .nvx-nav-session {
     display: inline-flex;
@@ -36,7 +37,7 @@
 .nvx-session-pill {
     background: rgba(0, 162, 255, 0.22);
     border: 1px solid #00a2ff;
-    color: #ffffff;
+    color: #fff;
     padding: 3px 9px;
     border-radius: 4px;
     font-size: 12px;
@@ -45,17 +46,15 @@
 .nvx-logout-btn {
     background: rgba(255, 255, 255, 0.14);
     border: 1px solid rgba(255, 255, 255, 0.35);
-    color: #ffffff;
+    color: #fff;
     padding: 3px 9px;
     border-radius: 4px;
     font-size: 12px;
     cursor: pointer;
 }
-.nvx-logout-btn:hover {
-    background: rgba(255, 255, 255, 0.25);
-}
+.nvx-logout-btn:hover { background: rgba(255, 255, 255, 0.25); }
 .nvx-auth-link-btn {
-    color: #ffffff !important;
+    color: #fff !important;
     font-size: 12px;
     font-weight: 600;
     padding: 4px 8px;
@@ -63,9 +62,7 @@
     border: 1px solid rgba(255, 255, 255, 0.28);
     text-decoration: none !important;
 }
-.nvx-auth-link-btn:hover {
-    background: rgba(255, 255, 255, 0.14);
-}
+.nvx-auth-link-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .nvx-home-header-row {
     display: flex;
     align-items: center;
@@ -77,26 +74,27 @@
 .nvx-empty-note {
     padding: 10px 4px;
     font-size: 13px;
-    color: #666666;
+    color: #666;
 }
 .nvx-game-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
     gap: 12px;
     padding: 8px 0;
+    content-visibility: auto;
+    contain-intrinsic-size: 160px;
 }
 .nvx-game-tile {
     display: block;
-    background: #ffffff;
+    background: #fff;
     border: 1px solid #d5d7dc;
     border-radius: 4px;
     overflow: hidden;
     color: inherit;
     text-decoration: none !important;
+    transform: translateZ(0);
 }
-.nvx-game-tile:hover {
-    border-color: #00a2ff;
-}
+.nvx-game-tile:hover { border-color: #00a2ff; }
 .nvx-game-thumb {
     width: 100%;
     height: 96px;
@@ -104,9 +102,7 @@
     display: block;
     background: #2b2e33;
 }
-.nvx-game-meta {
-    padding: 8px;
-}
+.nvx-game-meta { padding: 8px; }
 .nvx-game-title {
     font-size: 13px;
     font-weight: 700;
@@ -117,7 +113,7 @@
 }
 .nvx-game-creator {
     font-size: 11px;
-    color: #666666;
+    color: #666;
     margin-top: 2px;
 }
 </style>
@@ -133,7 +129,7 @@
                 </div>
                 <div class="navbar-header">
                     <a class="navbar-brand" href="https://btip.cc.cd/home.html">
-                        <img src="https://raw.githubusercontent.com/amr010920/bloxtip/images/more/Untitled-removebg-preview.png" alt="Novrex" class="nvx-logo-img">
+                        <img src="https://raw.githubusercontent.com/amr010920/bloxtip/images/more/Untitled-removebg-preview.png" alt="Novrex" class="nvx-logo-img" height="26" decoding="async">
                     </a>
                 </div>
             </div>
@@ -157,10 +153,7 @@
             </div>
 
             <div class="navbar-right rbx-navbar-right">
-                <div id="nvx-nav-auth" class="nvx-nav-session">
-                <span class="nvx-session-pill">yepme2</span>
-                <button type="button" id="nvx-home-logout-btn" class="nvx-logout-btn">Log Out</button>
-            </div>
+                <div id="nvx-nav-auth" class="nvx-nav-session"></div>
             </div>
         </div>
     </div>
@@ -168,7 +161,7 @@
     <div id="navigation" class="rbx-left-col" data-behavior="left-col">
         <ul>
             <li class="text-lead">
-                <a class="text-overflow" id="nvx-left-username" href="https://btip.cc.cd/home.html">yepme2</a>
+                <a class="text-overflow" id="nvx-left-username" href="https://btip.cc.cd/home.html">...</a>
             </li>
             <li class="rbx-divider"></li>
         </ul>
@@ -194,10 +187,10 @@
                     <div class="nvx-home-header-row">
                         <div style="display:flex; align-items:center; gap:12px;">
                             <a href="https://btip.cc.cd" class="avatar avatar-headshot-lg">
-                                <img alt="avatar" src="https://raw.githubusercontent.com/amr010920/bloxtip/images/more/Untitled-removebg-preview.png" id="home-avatar-thumb" class="avatar-card-image">
+                                <img alt="avatar" src="https://raw.githubusercontent.com/amr010920/bloxtip/images/more/Untitled-removebg-preview.png" id="home-avatar-thumb" class="avatar-card-image" decoding="async">
                             </a>
                             <div class="home-header-content non-bc">
-                                <h1><a href="https://btip.cc.cd/home.html" id="nvx-home-greeting">Hello, yepme2!</a></h1>
+                                <h1><a href="https://btip.cc.cd/home.html" id="nvx-home-greeting">Hello!</a></h1>
                             </div>
                         </div>
                     </div>
@@ -209,7 +202,7 @@
                         <a href="https://btip.cc.cd/users/friends" class="btn-secondary-xs btn-more btn-fixed-width">See All</a>
                     </div>
                     <div class="section-content">
-                        <ul id="nvx-friends-list" class="hlist friend-list"><li class="nvx-empty-note">No connected friends yet.</li></ul>
+                        <ul id="nvx-friends-list" class="hlist friend-list"><li class="nvx-empty-note">Loading...</li></ul>
                     </div>
                 </div>
 
@@ -239,7 +232,7 @@
                         <a href="https://btip.cc.cd/games" class="btn-secondary-xs btn-more btn-fixed-width">See All</a>
                     </div>
                     <div class="game-card-list">
-                        <div id="nvx-all-games-content"><div class="nvx-empty-note">No games in games yet.</div></div>
+                        <div id="nvx-all-games-content"><div class="nvx-empty-note">Loading games...</div></div>
                     </div>
                 </div>
             </div>
@@ -249,13 +242,13 @@
     <footer class="container-footer">
         <div class="footer">
             <ul class="row footer-links">
-                <li class="footer-link"><a href="https://btip.cc.cd/info/about-us" class="text-footer-nav" target="_blank">About Us</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/jobs" class="text-footer-nav" target="_blank">Jobs</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/blog" class="text-footer-nav" target="_blank">Blog</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/downwload" class="text-footer-nav" target="_blank">Downloads</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/help" class="text-footer-nav" target="_blank">Help</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/terms" class="text-footer-nav" target="_blank">Terms</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/privacy" class="text-footer-nav privacy" target="_blank">Privacy</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/about-us" class="text-footer-nav" target="_blank" rel="noopener">About Us</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/jobs" class="text-footer-nav" target="_blank" rel="noopener">Jobs</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/blog" class="text-footer-nav" target="_blank" rel="noopener">Blog</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/downwload" class="text-footer-nav" target="_blank" rel="noopener">Downloads</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/help" class="text-footer-nav" target="_blank" rel="noopener">Help</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/terms" class="text-footer-nav" target="_blank" rel="noopener">Terms</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/privacy" class="text-footer-nav privacy" target="_blank" rel="noopener">Privacy</a></li>
             </ul>
             <p class="text-footer footer-note">©2026 Bloxtip. Built by yepme2.</p>
         </div>
@@ -263,189 +256,163 @@
 </div>
 
 <script>
-(function () {
-    const SUPABASE_URL = "https://hdpxjesfeawnntjzttwj.supabase.co/";
-    const SUPABASE_KEY = "sb_publishable_rP30CJxvlgsSxAX73v2DNg_Cn0klwkX";
+(() => {
+    const REST_URL = "https://hdpxjesfeawnntjzttwj.supabase.co/rest/v1";
+    const API_KEY = "sb_publishable_rP30CJxvlgsSxAX73v2DNg_Cn0klwkX";
+    const HEADERS = { apikey: API_KEY, Authorization: `Bearer ${API_KEY}` };
+
     const COOKIE_NAME = "nvx_session";
+    const CACHE_KEY = "nvx_verified_user";
     const DEFAULT_ICON = "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/defaultgamethumbnail.png";
     const DEFAULT_AVATAR = "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/guestpfp.png";
 
-    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+    const $ = (id) => document.getElementById(id);
+    const navAuth = $("nvx-nav-auth");
+    const leftUsername = $("nvx-left-username");
+    const homeGreeting = $("nvx-home-greeting");
+    const friendsHeading = $("nvx-friends-heading");
+    const friendsListEl = $("nvx-friends-list");
+    const recentEl = $("recently-visited-places-content");
+    const favoritesEl = $("my-favorites-games-content");
+    const allGamesEl = $("nvx-all-games-content");
 
-    const navAuth = document.getElementById("nvx-nav-auth");
-    const leftUsername = document.getElementById("nvx-left-username");
-    const homeGreeting = document.getElementById("nvx-home-greeting");
-    const friendsHeading = document.getElementById("nvx-friends-heading");
-    const friendsListEl = document.getElementById("nvx-friends-list");
-    const recentEl = document.getElementById("recently-visited-places-content");
-    const favoritesEl = document.getElementById("my-favorites-games-content");
-    const allGamesEl = document.getElementById("nvx-all-games-content");
+    const escMap = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+    const escapeHtml = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => escMap[c]);
 
-    function escapeHtml(value) {
-        return String(value ?? "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
+    async function sbFetch(path) {
+        try {
+            const res = await fetch(`${REST_URL}/${path}`, { headers: HEADERS, keepalive: true });
+            return res.ok ? await res.json() : null;
+        } catch {
+            return null;
+        }
     }
 
     function getNovrexCookie() {
-        const parts = document.cookie ? document.cookie.split("; ") : [];
-        for (const part of parts) {
-            const eq = part.indexOf("=");
-            if (eq === -1) continue;
-            if (part.slice(0, eq) === COOKIE_NAME) {
-                try {
-                    return JSON.parse(decodeURIComponent(part.slice(eq + 1)));
-                } catch (_e) {
-                    return null;
-                }
-            }
+        const match = document.cookie.match(/(?:^|;\s*)nvx_session=([^;]*)/);
+        if (match) {
+            try { return JSON.parse(decodeURIComponent(match[1])); } catch {}
         }
-        const storedUser = localStorage.getItem("bloxtip_username");
-        return storedUser ? { username: storedUser } : null;
+        const stored = localStorage.getItem("bloxtip_username");
+        return stored ? { username: stored } : null;
     }
 
     function clearNovrexCookie() {
-        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        const secure = location.protocol === "https:" ? "; Secure" : "";
         document.cookie = `${COOKIE_NAME}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax${secure}`;
         localStorage.removeItem("bloxtip_username");
+        sessionStorage.removeItem(CACHE_KEY);
     }
 
-    function renderGameCards(targetEl, games, emptyMessage) {
-        if (!games || games.length === 0) {
-            targetEl.innerHTML = `<div class="nvx-empty-note">${escapeHtml(emptyMessage)}</div>`;
-            return;
-        }
-        targetEl.innerHTML = `<div class="nvx-game-grid">${
-            games.map((g) => {
-                const thumb = g.thumbnail_url || DEFAULT_ICON;
-                const gameId = g.id ?? "";
-                const rawHref = g.place_url || (gameId !== "" ? `bloxtip:placeId=${encodeURIComponent(gameId)}` : "#");
-                const isProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawHref) && !/^https?:/i.test(rawHref);
-                const href = isProtocol && gameId !== ""
-                    ? `/js/game.js?id=${encodeURIComponent(gameId)}`
-                    : rawHref;
-                return `
-                    <a href="${escapeHtml(href)}" class="nvx-game-tile">
-                        <img src="${escapeHtml(thumb)}" alt="${escapeHtml(g.title)}" class="nvx-game-thumb">
-                        <div class="nvx-game-meta">
-                            <div class="nvx-game-title">${escapeHtml(g.title)}</div>
-                            <div class="nvx-game-creator">By ${escapeHtml(g.creator || g.creator_name || "Bloxtip")}</div>
-                        </div>
-                    </a>
-                `;
-            }).join("")
-        }</div>`;
-    }
-
-    async function loadFriends(username) {
-        friendsHeading.textContent = "Friends";
-        if (!sb || !username) {
-            friendsListEl.innerHTML = `<li class="nvx-empty-note">Log in to see your connected friends.</li>`;
-            return;
-        }
-
-        const { data: rows, error } = await sb
-            .from("connections")
-            .select("*")
-            .or(`user1.eq.${username},user2.eq.${username}`);
-
-        if (error || !rows || rows.length === 0) {
-            friendsListEl.innerHTML = `<li class="nvx-empty-note">No connected friends yet.</li>`;
-            return;
-        }
-
-        const friends = [...new Set(rows.map((r) => (r.user1 === username ? r.user2 : r.user1)).filter(Boolean))];
-        friendsHeading.textContent = `Friends (${friends.length})`;
-        if (friends.length === 0) {
-            friendsListEl.innerHTML = `<li class="nvx-empty-note">No connected friends yet.</li>`;
-            return;
-        }
-
-        friendsListEl.innerHTML = friends.map((name) => `
-            <li class="list-item friend">
-                <div class="avatar-container">
-                    <a href="https://btip.cc.cd/users/profile" class="avatar avatar-card-fullbody friend-link" title="${escapeHtml(name)}">
-                        <span class="avatar-card-link friend-avatar">
-                            <img alt="${escapeHtml(name)}" class="avatar-card-image" src="${DEFAULT_AVATAR}">
-                        </span>
-                        <span class="text-overflow friend-name">${escapeHtml(name)}</span>
-                    </a>
-                    <span class="avatar-status friend-status icon-online" title="Connected"></span>
-                </div>
-            </li>
-        `).join("");
-    }
-
-    async function loadGamesSections(username) {
-        if (!sb) {
-            recentEl.innerHTML = `<div class="nvx-empty-note">Supabase client not available.</div>`;
-            favoritesEl.innerHTML = `<div class="nvx-empty-note">Supabase client not available.</div>`;
-            allGamesEl.innerHTML = `<div class="nvx-empty-note">Supabase client not available.</div>`;
-            return;
-        }
-
-        const { data: allGames } = await sb
-            .from("games")
-            .select("*")
-            .order("id", { ascending: false });
-
-        renderGameCards(allGamesEl, allGames || [], "No games in games yet.");
-
-        if (!username) {
-            recentEl.innerHTML = `<div class="nvx-empty-note">Log in to view your recently played games.</div>`;
-            favoritesEl.innerHTML = `<div class="nvx-empty-note">Log in to view your favorite games.</div>`;
-            return;
-        }
-
-        recentEl.innerHTML = `<div class="nvx-empty-note">No recently played games yet.</div>`;
-        favoritesEl.innerHTML = `<div class="nvx-empty-note">No favorite games yet.</div>`;
-    }
-
-    async function renderHome() {
-        const acct = getNovrexCookie();
-        if (acct && acct.username) {
-            let displayName = acct.username;
-            if (sb) {
-                const { data } = await sb
-                    .from("accounts")
-                    .select("username")
-                    .eq("username", displayName)
-                    .single();
-                if (data && data.username) {
-                    displayName = data.username;
-                }
-            }
-            leftUsername.textContent = displayName;
-            homeGreeting.textContent = `Hello, ${displayName}!`;
-            navAuth.innerHTML = `
-                <span class="nvx-session-pill">${escapeHtml(displayName)}</span>
-                <button type="button" id="nvx-home-logout-btn" class="nvx-logout-btn">Log Out</button>
-            `;
-            const logoutBtn = document.getElementById("nvx-home-logout-btn");
-            if (logoutBtn) {
-                logoutBtn.addEventListener("click", function () {
-                    clearNovrexCookie();
-                    renderHome();
-                });
-            }
-            await Promise.all([loadFriends(displayName), loadGamesSections(displayName)]);
+    function applyUserUI(name) {
+        if (name) {
+            leftUsername.textContent = name;
+            homeGreeting.textContent = `Hello, ${name}!`;
+            navAuth.innerHTML = `<span class="nvx-session-pill">${escapeHtml(name)}</span><button type="button" id="nvx-home-logout-btn" class="nvx-logout-btn">Log Out</button>`;
+            $("nvx-home-logout-btn")?.addEventListener("click", () => {
+                clearNovrexCookie();
+                initHome();
+            });
         } else {
             leftUsername.textContent = "Guest";
             homeGreeting.textContent = "Hello, Guest!";
-            navAuth.innerHTML = `
-                <a href="https://btip.cc.cd/login" class="nvx-auth-link-btn">Log In</a>
-                <a href="https://btip.cc.cd/signup" class="nvx-auth-link-btn">Sign Up</a>
-            `;
-            await Promise.all([loadFriends(null), loadGamesSections(null)]);
+            navAuth.innerHTML = `<a href="https://btip.cc.cd/login" class="nvx-auth-link-btn">Log In</a><a href="https://btip.cc.cd/signup" class="nvx-auth-link-btn">Sign Up</a>`;
         }
     }
 
-    renderHome();
+    function renderGameCards(targetEl, games, emptyMessage) {
+        if (!games || !games.length) {
+            targetEl.innerHTML = `<div class="nvx-empty-note">${escapeHtml(emptyMessage)}</div>`;
+            return;
+        }
+        let html = '<div class="nvx-game-grid">';
+        for (let i = 0; i < games.length; i++) {
+            const g = games[i];
+            const thumb = g.thumbnail_url || DEFAULT_ICON;
+            const gameId = g.id ?? "";
+            const rawHref = g.place_url || (gameId !== "" ? `bloxtip:placeId=${encodeURIComponent(gameId)}` : "#");
+            const isProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawHref) && !/^https?:/i.test(rawHref);
+            const href = isProtocol && gameId !== "" ? `/js/game.js?id=${encodeURIComponent(gameId)}` : rawHref;
+
+            html += `<a href="${escapeHtml(href)}" class="nvx-game-tile">` +
+                `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(g.title)}" class="nvx-game-thumb" loading="lazy" decoding="async">` +
+                `<div class="nvx-game-meta">` +
+                `<div class="nvx-game-title">${escapeHtml(g.title)}</div>` +
+                `<div class="nvx-game-creator">By ${escapeHtml(g.creator || g.creator_name || "Bloxtip")}</div>` +
+                `</div></a>`;
+        }
+        html += "</div>";
+        targetEl.innerHTML = html;
+    }
+
+    function renderFriends(rows, username) {
+        friendsHeading.textContent = "Friends";
+        if (!username) {
+            friendsListEl.innerHTML = '<li class="nvx-empty-note">Log in to see your connected friends.</li>';
+            return;
+        }
+        if (!rows || !rows.length) {
+            friendsListEl.innerHTML = '<li class="nvx-empty-note">No connected friends yet.</li>';
+            return;
+        }
+        const friends = [...new Set(rows.map((r) => (r.user1 === username ? r.user2 : r.user1)).filter(Boolean))];
+        if (!friends.length) {
+            friendsListEl.innerHTML = '<li class="nvx-empty-note">No connected friends yet.</li>';
+            return;
+        }
+        friendsHeading.textContent = `Friends (${friends.length})`;
+        friendsListEl.innerHTML = friends.map((name) =>
+            `<li class="list-item friend"><div class="avatar-container">` +
+            `<a href="https://btip.cc.cd/users/profile" class="avatar avatar-card-fullbody friend-link" title="${escapeHtml(name)}">` +
+            `<span class="avatar-card-link friend-avatar"><img alt="${escapeHtml(name)}" class="avatar-card-image" src="${DEFAULT_AVATAR}" loading="lazy" decoding="async"></span>` +
+            `<span class="text-overflow friend-name">${escapeHtml(name)}</span></a>` +
+            `<span class="avatar-status friend-status icon-online" title="Connected"></span></div></li>`
+        ).join("");
+    }
+
+    async function initHome() {
+        const acct = getNovrexCookie();
+        const rawUser = acct?.username || null;
+        const cachedUser = sessionStorage.getItem(CACHE_KEY);
+        const initialUser = cachedUser || rawUser;
+
+        // 1. Instant UI paint (0ms wait)
+        applyUserUI(initialUser);
+
+        if (!initialUser) {
+            renderFriends(null, null);
+            recentEl.innerHTML = '<div class="nvx-empty-note">Log in to view your recently played games.</div>';
+            favoritesEl.innerHTML = '<div class="nvx-empty-note">Log in to view your favorite games.</div>';
+            const games = await sbFetch("games?select=id,title,thumbnail_url,place_url,creator,creator_name&order=id.desc");
+            renderGameCards(allGamesEl, games, "No games in games yet.");
+            return;
+        }
+
+        recentEl.innerHTML = '<div class="nvx-empty-note">No recently played games yet.</div>';
+        favoritesEl.innerHTML = '<div class="nvx-empty-note">No favorite games yet.</div>';
+
+        const encodedUser = encodeURIComponent(initialUser);
+
+        // 2. Fire all API requests in parallel instead of waterfall
+        const [acctRows, friendRows, allGames] = await Promise.all([
+            cachedUser === initialUser
+                ? Promise.resolve([{ username: cachedUser }])
+                : sbFetch(`accounts?select=username&username=eq.${encodedUser}&limit=1`),
+            sbFetch(`connections?select=user1,user2&or=(user1.eq.${encodedUser},user2.eq.${encodedUser})`),
+            sbFetch("games?select=id,title,thumbnail_url,place_url,creator,creator_name&order=id.desc")
+        ]);
+
+        const verifiedName = acctRows?.[0]?.username || initialUser;
+        if (verifiedName !== initialUser) applyUserUI(verifiedName);
+        sessionStorage.setItem(CACHE_KEY, verifiedName);
+
+        renderFriends(friendRows, verifiedName);
+        renderGameCards(allGamesEl, allGames, "No games in games yet.");
+    }
+
+    initHome();
 })();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon="{&quot;version&quot;:&quot;2024.11.0&quot;,&quot;token&quot;:&quot;4501289f75f646c081cf29991d85116a&quot;,&quot;r&quot;:1,&quot;spa&quot;:2}" crossorigin="anonymous"></script>
-
-
-</body></html>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4501289f75f646c081cf29991d85116a","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
