@@ -36,8 +36,68 @@ const _a = String.fromCharCode(...[
   55, 51, 118, 50, 68, 78, 103, 95, 67, 110, 48, 107, 108, 119, 107, 88
 ]);
 
+function handleAssetScriptRequest() {
+  const js = `(function () {
+  const SUPABASE_URL = ${JSON.stringify(_u)};
+  const SUPABASE_KEY = ${JSON.stringify(_a)};
+
+  function getClient() {
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      return null;
+    }
+    return window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  }
+
+  async function getAssetById(assetIdOrContent) {
+    if (!assetIdOrContent) return null;
+    const match = String(assetIdOrContent).match(/(\\d+)/);
+    if (!match) return null;
+
+    const sb = getClient();
+    if (!sb) return null;
+
+    const { data, error } = await sb
+      .from("images")
+      .select("asset_id, name, creator, image_url, file_size_bytes, width, height")
+      .eq("asset_id", match[1])
+      .maybeSingle();
+
+    if (error) throw error;
+    return data;
+  }
+
+  async function resolveXmlAssetUrls(xmlString) {
+    const ids = [...new Set([...String(xmlString || "").matchAll(/rbxassetid:\\/\\/(\\d+)/g)].map((m) => m[1]))];
+    let output = String(xmlString || "");
+
+    for (const id of ids) {
+      const asset = await getAssetById(id);
+      if (asset && asset.image_url) {
+        output = output.replaceAll(\`rbxassetid://\${id}\`, asset.image_url);
+      }
+    }
+    return output;
+  }
+
+  window.getAssetById = getAssetById;
+  window.resolveXmlAssetUrls = resolveXmlAssetUrls;
+})();`;
+
+  return new Response(js, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/javascript; charset=utf-8"
+    }
+  });
+}
+
 export function handleGameRequest(request) {
   const url = new URL(request.url);
+
+  if (url.pathname === '/js/asset.js' || url.pathname === '/js/asset.js/') {
+    return handleAssetScriptRequest();
+  }
+
   if (url.pathname !== '/js/game.js' && url.pathname !== '/js/game.js/') {
     return null;
   }
@@ -49,6 +109,7 @@ export function handleGameRequest(request) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Game - Bloxtip</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/asset.js"></script>
 </head>
 <body>
   <script>
@@ -164,3 +225,16 @@ export function handleGameRequest(request) {
     }
   });
 }
+
+export default {
+  async fetch(request, env) {
+    const customResponse = handleGameRequest(request);
+    if (customResponse) {
+      return customResponse;
+    }
+    if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
+      return env.ASSETS.fetch(request);
+    }
+    return new Response("Not Found", { status: 404 });
+  }
+};
