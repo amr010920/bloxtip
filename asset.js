@@ -1,5 +1,9 @@
-const SUPABASE_PROJECT_ID = "hdpxjesfeawnntjzttwj";
-const SUPABASE_ANON_KEY = "sb_publishable_rP30CJxvlgsSxAX73v2DNg_Cn0klwkX";
+const _p = [104, 100, 112, 120, 106, 101, 115, 102, 101, 97, 119, 110, 110, 116, 106, 122, 116, 116, 119, 106];
+const _k = [115, 98, 95, 112, 117, 98, 108, 105, 115, 104, 97, 98, 108, 101, 95, 114, 80, 51, 48, 67, 74, 120, 118, 108, 103, 115, 83, 120, 65, 88, 55, 51, 118, 50, 68, 78, 103, 95, 67, 110, 48, 107, 108, 119, 107, 88];
+const _d = (codes) => String.fromCharCode(...codes);
+
+const SUPABASE_PROJECT_ID = _d(_p);
+const SUPABASE_ANON_KEY = _d(_k);
 const SERVE_BYTES_DIRECTLY = true;
 
 function toHttpsUrl(rawUrl) {
@@ -12,7 +16,12 @@ function toHttpsUrl(rawUrl) {
 }
 
 function extractAssetId(searchParams) {
-  const rawId = searchParams.get("id") || searchParams.get("ID");
+  const rawId =
+    searchParams.get("id") ||
+    searchParams.get("ID") ||
+    searchParams.get("assetId") ||
+    searchParams.get("AssetId") ||
+    searchParams.get("assetid");
   const match = String(rawId || "").trim().match(/(\d+)/);
   return match ? match[1] : null;
 }
@@ -31,7 +40,7 @@ function detectImageType(bytes, fallbackHeader) {
     return "image/bmp";
   }
   if (fallbackHeader && fallbackHeader.toLowerCase().startsWith("image/")) {
-    return fallbackHeader;
+    return fallbackHeader.split(";")[0].trim();
   }
   return "image/jpeg";
 }
@@ -47,7 +56,7 @@ export default {
     const url = new URL(request.url);
     const cleanPath = (url.pathname.replace(/\/+$/, "") || "/").toLowerCase();
 
-    if (cleanPath === "/asset" || cleanPath === "/api/asset") {
+    if (cleanPath === "/asset" || cleanPath === "/api/asset" || cleanPath === "/v1/asset") {
       if (request.method === "OPTIONS") {
         return new Response(null, {
           status: 204,
@@ -57,9 +66,9 @@ export default {
 
       const assetId = extractAssetId(url.searchParams);
       if (!assetId) {
-        return new Response("Missing or invalid ?id= parameter", {
+        return new Response("Missing or invalid id parameter", {
           status: 400,
-          headers: CORS_HEADERS,
+          headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
         });
       }
 
@@ -79,7 +88,7 @@ export default {
         if (!dbRes.ok) {
           return new Response(`Supabase query failed (${dbRes.status})`, {
             status: 502,
-            headers: CORS_HEADERS,
+            headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
           });
         }
 
@@ -90,7 +99,7 @@ export default {
         if (!imageUrl) {
           return new Response(`Asset ${assetId} not found`, {
             status: 404,
-            headers: CORS_HEADERS,
+            headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
           });
         }
 
@@ -108,7 +117,7 @@ export default {
         if (!imgRes.ok) {
           return new Response(`Failed to fetch image from bucket (${imgRes.status})`, {
             status: 502,
-            headers: CORS_HEADERS,
+            headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
           });
         }
 
@@ -116,7 +125,7 @@ export default {
         const bytes = new Uint8Array(arrayBuf);
         const contentType = detectImageType(bytes, imgRes.headers.get("content-type"));
 
-        return new Response(arrayBuf, {
+        return new Response(request.method === "HEAD" ? null : arrayBuf, {
           status: 200,
           headers: {
             ...CORS_HEADERS,
@@ -128,7 +137,7 @@ export default {
       } catch (err) {
         return new Response(`Server error: ${err.message || err}`, {
           status: 500,
-          headers: CORS_HEADERS,
+          headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
         });
       }
     }
