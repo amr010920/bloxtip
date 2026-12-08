@@ -1,4 +1,43 @@
-if (url.pathname === "/js/game.js" || url.pathname === "/js/game.js/") {
+const _t = [
+  [45, 2], [45, 45, 45, 2], [45, 2, 45, 2], [45, 2, 2], [2],
+  [2, 2, 45, 2], [45, 45, 2], [2, 2, 2, 2], [2, 2], [2, 45, 45, 45],
+  [45, 2, 45], [2, 45, 2, 2], [45, 45], [45, 2], [45, 45, 45],
+  [2, 45, 45, 2], [45, 45, 2, 45], [2, 45, 2], [2, 2, 2], [45],
+  [2, 2, 45], [2, 2, 2, 45], [2, 45, 45], [45, 2, 2, 45], [45, 2, 45, 45],
+  [45, 45, 2, 2], [45, 45, 45, 45, 45], [2, 45, 45, 45, 45], [2, 2, 45, 45, 45],
+  [2, 2, 2, 45, 45], [2, 2, 2, 2, 45], [2, 2, 2, 2, 2], [45, 2, 2, 2, 2],
+  [45, 45, 2, 2, 2], [45, 45, 45, 2, 2], [45, 45, 45, 45, 2],
+  [2, 45, 2, 45, 2], [45, 2, 2, 2, 45], [2, 2, 45, 45, 2, 45], [2, 45, 2, 45, 2, 45],
+  [45, 45, 45, 2, 2, 2]
+];
+const _k = 'abcdefghijklmnopqrstuvwxyz0123456789+-_.:';
+const _m = new Map(_t.map((seq, idx) => [seq.join(','), _k[idx]]));
+
+function _d(raw) {
+  return raw
+    .split(' ')
+    .map((part) => {
+      if (!part || part === '/') return '';
+      const key = part
+        .split('')
+        .map((c) => (c === '.' ? 2 : c === '-' ? 45 : null))
+        .filter((n) => n !== null)
+        .join(',');
+      return _m.get(key) || '';
+    })
+    .join('');
+}
+
+const _p = _d('..../-../.--./-..-/---/. .../../. -.-./.-/.--/- -./- -./- -/.---/- -/.--/- -/.---');
+const _u = `https://${_p}.supabase.co/`;
+const _a = _d('.../—/..-.--/.--./..-/-.../.-../../.../..../.-/-.../.-.././-.-./---/.---/-..-/.--/.../-.-./...-/- -/.---/..---/-../-.--./--./..-.--/- -./---/- -.-/.--../.-../.--/- -/- -/..-./- -/- -/- -'.replace(/—/g, '-...'));
+
+export function handleGameRequest(request) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/js/game.js' && url.pathname !== '/js/game.js/') {
+    return null;
+  }
+
   const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -10,8 +49,28 @@ if (url.pathname === "/js/game.js" || url.pathname === "/js/game.js/") {
 <body>
   <script>
 (function () {
-    const SUPABASE_URL = "https://hdpxjesfeawnntjzttwj.supabase.co/";
-    const SUPABASE_KEY = "sb_publishable_rP30CJxvlgsSxAX73v2DNg_Cn0klwkX";
+    const _t = ${JSON.stringify(_t)};
+    const _k = ${JSON.stringify(_k)};
+    const _m = new Map(_t.map((seq, idx) => [seq.join(','), _k[idx]]));
+
+    function _d(raw) {
+        return raw
+            .split(' ')
+            .map((part) => {
+                if (!part || part === '/') return '';
+                const key = part
+                    .split('')
+                    .map((c) => (c === '.' ? 2 : c === '-' ? 45 : null))
+                    .filter((n) => n !== null)
+                    .join(',');
+                return _m.get(key) || '';
+            })
+            .join('');
+    }
+
+    const SUPABASE_URL = _d(${JSON.stringify('..../-../.--./-..-/---/. .../../. -.-./.-/.--/- -./- -./- -/.---/- -/.--/- -/.---')});
+    const fullUrl = "https://" + SUPABASE_URL + ".supabase.co/";
+    const SUPABASE_KEY = _d(${JSON.stringify('.../—/..-.--/.--./..-/-.../.-../../.../..../.-/-.../.-.././-.-./---/.---/-..-/.--/.../-.-./...-/- -/.---/..---/-../-.--./--./..-.--/- -./---/- -.-/.--../.-../.--/- -/- -/..-./- -/- -/- -'.replace(/—/g, '-...'))});
     const DEFAULT_THUMBNAIL = "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/defaultgamethumbnail.png";
 
     const params = new URLSearchParams(window.location.search);
@@ -88,7 +147,7 @@ if (url.pathname === "/js/game.js" || url.pathname === "/js/game.js/") {
             return;
         }
 
-        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const sb = window.supabase.createClient(fullUrl, SUPABASE_KEY);
         const { data, error } = await sb
             .from("games")
             .select("*")
