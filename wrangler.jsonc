@@ -1,12 +1,17 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bloxtip",
-  "main": "./js/game.js",
+  "main": "./js/asset.js",
   "compatibility_date": "2026-12-05",
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/js/game.js", "/js/game.js/"]
+    "run_worker_first": [
+      "/js/asset.js",
+      "/js/asset.js/",
+      "*.asset.js",
+      "*.asset.js/"
+    ]
   }
 }
