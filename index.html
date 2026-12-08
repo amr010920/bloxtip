@@ -8,10 +8,9 @@
 <meta name="description" content="Bloxtip is a global platform that brings people together through play.">
 <meta name="keywords" content="free games, online games, building games, virtual worlds, free mmo, gaming cloud, physics engine">
 
-<!-- Preconnect to external origins immediately -->
-<link rel="preconnect" href="https://hdpxjesfeawnntjzttwj.supabase.co" crossorigin>
-<link rel="preconnect" href="https://static.rbxcdn.com" crossorigin>
-<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+<link rel="preconnect" href="https://hdpxjesfeawnntjzttwj.supabase.co" crossorigin="">
+<link rel="preconnect" href="https://static.rbxcdn.com" crossorigin="">
+<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin="">
 <link rel="dns-prefetch" href="https://hdpxjesfeawnntjzttwj.supabase.co">
 <link rel="dns-prefetch" href="https://static.rbxcdn.com">
 <link rel="dns-prefetch" href="https://raw.githubusercontent.com">
@@ -153,7 +152,10 @@
             </div>
 
             <div class="navbar-right rbx-navbar-right">
-                <div id="nvx-nav-auth" class="nvx-nav-session"></div>
+                <div id="nvx-nav-auth" class="nvx-nav-session">
+                    <span class="nvx-session-pill">bloxtip</span>
+                    <button type="button" id="nvx-home-logout-btn" class="nvx-logout-btn">Log Out</button>
+                </div>
             </div>
         </div>
     </div>
@@ -161,7 +163,7 @@
     <div id="navigation" class="rbx-left-col" data-behavior="left-col">
         <ul>
             <li class="text-lead">
-                <a class="text-overflow" id="nvx-left-username" href="https://btip.cc.cd/home.html">...</a>
+                <a class="text-overflow" id="nvx-left-username" href="https://btip.cc.cd/home.html">bloxtip</a>
             </li>
             <li class="rbx-divider"></li>
         </ul>
@@ -190,7 +192,7 @@
                                 <img alt="avatar" src="https://raw.githubusercontent.com/amr010920/bloxtip/images/more/Untitled-removebg-preview.png" id="home-avatar-thumb" class="avatar-card-image" decoding="async">
                             </a>
                             <div class="home-header-content non-bc">
-                                <h1><a href="https://btip.cc.cd/home.html" id="nvx-home-greeting">Hello!</a></h1>
+                                <h1><a href="https://btip.cc.cd/home.html" id="nvx-home-greeting">Hello, bloxtip!</a></h1>
                             </div>
                         </div>
                     </div>
@@ -202,7 +204,7 @@
                         <a href="https://btip.cc.cd/users/friends" class="btn-secondary-xs btn-more btn-fixed-width">See All</a>
                     </div>
                     <div class="section-content">
-                        <ul id="nvx-friends-list" class="hlist friend-list"><li class="nvx-empty-note">Loading...</li></ul>
+                        <ul id="nvx-friends-list" class="hlist friend-list"><li class="nvx-empty-note">Log in to see your connected friends.</li></ul>
                     </div>
                 </div>
 
@@ -212,7 +214,7 @@
                         <a href="https://btip.cc.cd/games?sortFilter=6" class="btn-secondary-xs btn-more btn-fixed-width">See All</a>
                     </div>
                     <div id="recently-visited-places-list" class="game-card-list">
-                        <div id="recently-visited-places-content"><div class="nvx-empty-note">No recently played games yet.</div></div>
+                        <div id="recently-visited-places-content"><div class="nvx-empty-note">Loading...</div></div>
                     </div>
                 </div>
 
@@ -222,7 +224,7 @@
                         <a href="https://btip.cc.cd/favorites" class="btn-secondary-xs btn-more btn-fixed-width">See All</a>
                     </div>
                     <div id="my-favorites-games-list" class="game-card-list">
-                        <div id="my-favorites-games-content"><div class="nvx-empty-note">No favorite games yet.</div></div>
+                        <div id="my-favorites-games-content"><div class="nvx-empty-note">Loading...</div></div>
                     </div>
                 </div>
 
@@ -232,7 +234,7 @@
                         <a href="https://btip.cc.cd/games" class="btn-secondary-xs btn-more btn-fixed-width">See All</a>
                     </div>
                     <div class="game-card-list">
-                        <div id="nvx-all-games-content"><div class="nvx-empty-note">Loading games...</div></div>
+                        <div id="nvx-all-games-content"><div class="nvx-empty-note">Loading...</div></div>
                     </div>
                 </div>
             </div>
@@ -245,17 +247,18 @@
                 <li class="footer-link"><a href="https://btip.cc.cd/info/about-us" class="text-footer-nav" target="_blank" rel="noopener">About Us</a></li>
                 <li class="footer-link"><a href="https://btip.cc.cd/info/jobs" class="text-footer-nav" target="_blank" rel="noopener">Jobs</a></li>
                 <li class="footer-link"><a href="https://btip.cc.cd/info/blog" class="text-footer-nav" target="_blank" rel="noopener">Blog</a></li>
-                <li class="footer-link"><a href="https://btip.cc.cd/info/downwload" class="text-footer-nav" target="_blank" rel="noopener">Downloads</a></li>
+                <li class="footer-link"><a href="https://btip.cc.cd/info/download" class="text-footer-nav" target="_blank" rel="noopener">Downloads</a></li>
                 <li class="footer-link"><a href="https://btip.cc.cd/info/help" class="text-footer-nav" target="_blank" rel="noopener">Help</a></li>
                 <li class="footer-link"><a href="https://btip.cc.cd/info/terms" class="text-footer-nav" target="_blank" rel="noopener">Terms</a></li>
                 <li class="footer-link"><a href="https://btip.cc.cd/info/privacy" class="text-footer-nav privacy" target="_blank" rel="noopener">Privacy</a></li>
             </ul>
-            <p class="text-footer footer-note">©2026 Bloxtip. Built by yepme2.</p>
+            <p class="text-footer footer-note">©2026 Bloxtip. Built by amr010920.</p>
         </div>
     </footer>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/index.js"></script>
-<script defer src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4501289f75f646c081cf29991d85116a","r":1,"spa":2}' crossorigin="anonymous"></script>
+<script defer="" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon="{&quot;version&quot;:&quot;2024.11.0&quot;,&quot;token&quot;:&quot;4501289f75f646c081cf29991d85116a&quot;,&quot;r&quot;:1,&quot;spa&quot;:2}" crossorigin="anonymous"></script>
 </body>
 </html>
