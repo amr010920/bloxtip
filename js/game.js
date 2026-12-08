@@ -14,7 +14,7 @@ const _k = 'abcdefghijklmnopqrstuvwxyz0123456789+-_.:';
 const _m = new Map(_t.map((seq, idx) => [seq.join(','), _k[idx]]));
 
 function _d(raw) {
-  return raw
+  return String(raw || '')
     .split(' ')
     .map((part) => {
       if (!part || part === '/') return '';
@@ -29,8 +29,12 @@ function _d(raw) {
 }
 
 const _p = _d('..../-../.--./-..-/---/. .../../. -.-./.-/.--/- -./- -./- -/.---/- -/.--/- -/.---');
-const _u = `https://${_p}.supabase.co/`;
-const _a = _d('.../—/..-.--/.--./..-/-.../.-../../.../..../.-/-.../.-.././-.-./---/.---/-..-/.--/.../-.-./...-/- -/.---/..---/-../-.--./--./..-.--/- -./---/- -.-/.--../.-../.--/- -/- -/..-./- -/- -/- -'.replace(/—/g, '-...'));
+const _u = `https://${_p}.supabase.co`;
+const _a = String.fromCharCode(...[
+  115, 98, 95, 112, 117, 98, 108, 105, 115, 104, 97, 98, 108, 101, 95,
+  114, 80, 51, 48, 67, 74, 120, 118, 108, 103, 115, 83, 120, 65, 88,
+  55, 51, 118, 50, 68, 78, 103, 95, 67, 110, 48, 107, 108, 119, 107, 88
+]);
 
 export function handleGameRequest(request) {
   const url = new URL(request.url);
@@ -39,7 +43,7 @@ export function handleGameRequest(request) {
   }
 
   const html = `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -49,28 +53,8 @@ export function handleGameRequest(request) {
 <body>
   <script>
 (function () {
-    const _t = ${JSON.stringify(_t)};
-    const _k = ${JSON.stringify(_k)};
-    const _m = new Map(_t.map((seq, idx) => [seq.join(','), _k[idx]]));
-
-    function _d(raw) {
-        return raw
-            .split(' ')
-            .map((part) => {
-                if (!part || part === '/') return '';
-                const key = part
-                    .split('')
-                    .map((c) => (c === '.' ? 2 : c === '-' ? 45 : null))
-                    .filter((n) => n !== null)
-                    .join(',');
-                return _m.get(key) || '';
-            })
-            .join('');
-    }
-
-    const SUPABASE_URL = _d(${JSON.stringify('..../-../.--./-..-/---/. .../../. -.-./.-/.--/- -./- -./- -/.---/- -/.--/- -/.---')});
-    const fullUrl = "https://" + SUPABASE_URL + ".supabase.co/";
-    const SUPABASE_KEY = _d(${JSON.stringify('.../—/..-.--/.--./..-/-.../.-../../.../..../.-/-.../.-.././-.-./---/.---/-..-/.--/.../-.-./...-/- -/.---/..---/-../-.--./--./..-.--/- -./---/- -.-/.--../.-../.--/- -/- -/..-./- -/- -/- -'.replace(/—/g, '-...'))});
+    const SUPABASE_URL = ${JSON.stringify(_u)};
+    const SUPABASE_KEY = ${JSON.stringify(_a)};
     const DEFAULT_THUMBNAIL = "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/defaultgamethumbnail.png";
 
     const params = new URLSearchParams(window.location.search);
@@ -81,7 +65,8 @@ export function handleGameRequest(request) {
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
     }
 
     function renderError(message) {
@@ -147,7 +132,7 @@ export function handleGameRequest(request) {
             return;
         }
 
-        const sb = window.supabase.createClient(fullUrl, SUPABASE_KEY);
+        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         const { data, error } = await sb
             .from("games")
             .select("*")
