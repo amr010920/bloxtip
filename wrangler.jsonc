@@ -2,6 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bloxtip",
   "main": "asset.js",
+  "main": "/js/game.js",
   "compatibility_date": "2026-12-05",
   "assets": {
     "directory": ".",
@@ -12,6 +13,8 @@
       "/js/asset.js/",
       "/asset.js",
       "/asset.js/"
+      "/js/game.js/"
+      "/js/game.js"
     ]
   }
 }
