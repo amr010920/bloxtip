@@ -10,8 +10,8 @@
     "run_worker_first": [
       "./js/asset.js/",
       "/js/asset.js/",
-      "*.asset.js",
-      "*.asset.js/"
+      "*asset.js",
+      "*asset.js/"
     ]
   }
 }
