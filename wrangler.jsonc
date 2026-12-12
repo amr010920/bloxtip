@@ -2,5 +2,21 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bloxtip",
   "main": "./js/ios.js",
-  "compatibility_date": "2026-12-05"
+  "compatibility_date": "2026-12-05",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": [
+      "/js/game.js",
+      "/js/game.js/",
+      "/asset.js",
+      "/asset.js/",
+      "/js/ios.js",
+      "/js/ios.js/",
+      "/v1/*",
+      "/v2/*",
+      "/mobileapi/*"
+    ]
+  }
 }
