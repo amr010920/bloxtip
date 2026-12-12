@@ -8,7 +8,7 @@ function decodeNums(str) {
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...headers }
+    headers: { "Content-Type": "application/json; charset=utf-8", ...headers }
   });
 }
 
@@ -67,8 +67,12 @@ export default {
       });
     }
 
-    if (path.endsWith(".js") && env.ASSETS) {
-      return env.ASSETS.fetch(request);
+    // Serve static files (including frontend .js scripts used by HTML) if they exist in ASSETS
+    if (env.ASSETS) {
+      const assetRes = await env.ASSETS.fetch(request);
+      if (assetRes.status !== 404) {
+        return assetRes;
+      }
     }
 
     return json({ ok: true, host: url.hostname, path, message: "Unhandled endpoint logged" });
