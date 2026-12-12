@@ -8,8 +8,18 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "run_worker_first": [
+      "/game.js",
+      "/game.js/",
+      "/js/game.js",
+      "/js/game.js/",
+      "/ios.js",
+      "/ios.js/",
       "/js/ios.js",
       "/js/ios.js/",
+      "/asset.js",
+      "/asset.js/",
+      "/js/asset.js",
+      "/js/asset.js/",
       "/v1/*",
       "/v2/*",
       "/mobileapi/*"
