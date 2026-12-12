@@ -33,6 +33,18 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    const isProtectedJs =
+      path === "/game.js" ||
+      path === "/js/game.js" ||
+      path === "/ios.js" ||
+      path === "/js/ios.js" ||
+      path === "/asset.js" ||
+      path === "/js/asset.js";
+
+    if (isProtectedJs) {
+      return json({ ok: false, error: "Forbidden" }, 403);
+    }
+
     if (path.includes("/v1/settings/") || path.includes("/mobileapi/check-app-version")) {
       return json({ applicationSettings: {}, data: { UpgradeAction: "None" } });
     }
@@ -67,7 +79,6 @@ export default {
       });
     }
 
-    // Serve static files (including frontend .js scripts used by HTML) if they exist in ASSETS
     if (env.ASSETS) {
       const assetRes = await env.ASSETS.fetch(request);
       if (assetRes.status !== 404) {
