@@ -12,17 +12,10 @@
       "/js/asset.js/",
       "/asset.js",
       "/asset.js/",
-      "/js/game.js",
       "/js/game.js/",
+      "/js/game.js",
       "/js/ios.js",
-      "/js/ios.js/",
-      "/v1/*",
-      "/v2/*",
-      "/mobileapi/*",
-      "/game/*",
-      "/Game/*",
-      "/asset/*",
-      "/Asset/*"
+      "/js/ios.js/"
     ]
   }
 }
