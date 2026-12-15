@@ -34,12 +34,7 @@ export default {
     const path = url.pathname;
 
     const isProtectedJs =
-      path === "/game.js" ||
-      path === "/js/game.js" ||
-      path === "/ios.js" ||
-      path === "/js/ios.js" ||
-      path === "/asset.js" ||
-      path === "/js/asset.js";
+      path === "/index.js" ||
 
     if (isProtectedJs) {
       return json({ ok: false, error: "Forbidden" }, 403);
