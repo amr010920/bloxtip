@@ -34,7 +34,7 @@ export default {
     const path = url.pathname;
 
     const isProtectedJs =
-      path === "/index.js" ||
+      path === "/js/index.js" ||
 
     if (isProtectedJs) {
       return json({ ok: false, error: "Forbidden" }, 403);
