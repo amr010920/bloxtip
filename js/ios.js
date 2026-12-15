@@ -12,18 +12,20 @@ function json(data, status = 200, headers = {}) {
   });
 }
 
+function jsResponse(code, status = 200, headers = {}) {
+  return new Response(code, {
+    status,
+    headers: {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...headers
+    }
+  });
+}
+
 function getCookie(req, name) {
   const m = (req.headers.get("Cookie") || "").match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
-}
-
-function isFromBtip(request) {
-  const origin = request.headers.get("Origin") || "";
-  const referer = request.headers.get("Referer") || "";
-  return (
-    origin.startsWith("https://btip.cc.cd") ||
-    referer.startsWith("https://btip.cc.cd")
-  );
 }
 
 async function getAccount(env, filter) {
@@ -42,8 +44,13 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === "/js/index.js" && !isFromBtip(request)) {
+if (["/js/index.js", "/js/ios.js"].includes(path)) {
       return json({ ok: false, error: "Forbidden" }, 403);
+    }
+
+    if (path.endsWith(".js")) {
+      const dynamicCode = `console.log("Dynamic JS served for", ${JSON.stringify(path)}, "at", ${JSON.stringify(new Date().toISOString())});\n`;
+      return jsResponse(dynamicCode);
     }
 
     if (path.includes("/v1/settings/") || path.includes("/mobileapi/check-app-version")) {
