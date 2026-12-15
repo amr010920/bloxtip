@@ -17,6 +17,15 @@ function getCookie(req, name) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+function isFromBtip(request) {
+  const origin = request.headers.get("Origin") || "";
+  const referer = request.headers.get("Referer") || "";
+  return (
+    origin.startsWith("https://btip.cc.cd") ||
+    referer.startsWith("https://btip.cc.cd")
+  );
+}
+
 async function getAccount(env, filter) {
   const base = (env?.SUPABASE_URL || decodeNums(NUM_URL)).replace(/\/+$/, "");
   const key = env?.SUPABASE_KEY || decodeNums(NUM_KEY);
@@ -33,10 +42,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    const isProtectedJs =
-      path === "/js/index.js" ||
-
-    if (isProtectedJs) {
+    if (path === "/js/index.js" && !isFromBtip(request)) {
       return json({ ok: false, error: "Forbidden" }, 403);
     }
 
