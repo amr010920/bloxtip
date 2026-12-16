@@ -1,6 +1,6 @@
 (function () {
-  const _p =;
-  const _k =;
+  const _p = [];
+  const _k = [];
   const _d = (codes) => String.fromCharCode.apply(null, codes);
   const SUPABASE_URL = "https://" + _d(_p) + ".supabase.co";
   const SUPABASE_KEY = _d(_k);
