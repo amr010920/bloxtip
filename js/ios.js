@@ -1,99 +1,116 @@
-const NUM_URL = "104,116,116,112,115,58,47,47,104,100,112,120,106,101,115,102,101,97,119,110,110,116,106,122,116,116,119,106,46,115,117,112,97,98,97,115,101,46,99,111";
-const NUM_KEY = "115,98,95,112,117,98,108,105,115,104,97,98,108,101,95,114,80,51,48,67,74,120,118,108,103,115,83,120,65,88,55,51,118,50,68,78,103,95,67,110,48,107,108,119,107,88";
+(function () {
+  const _p =;
+  const _k =;
+  const _d = (codes) => String.fromCharCode.apply(null, codes);
+  const SUPABASE_URL = "https://" + _d(_p) + ".supabase.co";
+  const SUPABASE_KEY = _d(_k);
+  const DEFAULT_THUMBNAIL = "https://githubusercontent.com";
 
-function decodeNums(str) {
-  return String.fromCharCode(...str.split(",").map(Number));
-}
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
 
-function json(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...headers }
-  });
-}
+  function getContainer() {
+    if (typeof document === "undefined") return null;
+    return document.getElementById("game-container") || document.body;
+  }
 
-function jsResponse(code, status = 200, headers = {}) {
-  return new Response(code, {
-    status,
-    headers: {
-      "Content-Type": "application/javascript; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...headers
-    }
-  });
-}
+  function renderError(message) {
+    const container = getContainer();
+    if (!container) return;
+    container.innerHTML =
+      '<div style="font-family: Arial, sans-serif; max-width: 640px; margin: 48px auto; padding: 24px; background: #ffffff; border: 1px solid #d5d7dc; border-radius: 4px;">' +
+      '<h2 style="margin: 0 0 10px; color: #191919;">Unable to load game</h2>' +
+      '<p style="margin: 0 0 16px; color: #555555;">' + escapeHtml(message) + "</p>" +
+      '<a href="https://cc.cd" style="color: #0074bd; text-decoration: none; font-weight: bold;">Back to Home</a>' +
+      "</div>";
+  }
 
-function getCookie(req, name) {
-  const m = (req.headers.get("Cookie") || "").match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-  return m ? decodeURIComponent(m[1]) : null;
-}
+  function renderGame(game) {
+    const container = getContainer();
+    if (!container) return;
+    const title = game.title || ("Game " + game.id);
+    const creator = game.creator || game.creator_name || "Bloxtip";
+    const thumb = game.thumbnail_url || DEFAULT_THUMBNAIL;
+    const description = game.description || "No description provided.";
+    const protocolUri = game.place_url || ("bloxtip:placeId=" + encodeURIComponent(game.id));
 
-async function getAccount(env, filter) {
-  const base = (env?.SUPABASE_URL || decodeNums(NUM_URL)).replace(/\/+$/, "");
-  const key = env?.SUPABASE_KEY || decodeNums(NUM_KEY);
-  const r = await fetch(`${base}/rest/v1/accounts?${filter}&limit=1`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` }
-  });
-  if (!r.ok) return null;
-  const rows = await r.json();
-  return rows[0] || null;
-}
+    document.title = title + " - Bloxtip";
+    container.innerHTML =
+      '<div style="font-family: Arial, sans-serif; max-width: 780px; margin: 36px auto; padding: 24px; background: #ffffff; border: 1px solid #d5d7dc; border-radius: 4px; color: #191919;">' +
+      '<div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">' +
+      '<img src="' + escapeHtml(thumb) + '" alt="' + escapeHtml(title) + '" style="width: 260px; height: 156px; object-fit: cover; border-radius: 4px; border: 1px solid #d5d7dc; background: #2b2e33;">' +
+      '<div style="flex: 1; min-width: 220px;">' +
+      '<h1 style="margin: 0 0 6px; font-size: 24px;">' + escapeHtml(title) + "</h1>" +
+      '<div style="font-size: 13px; color: #666666; margin-bottom: 14px;">By ' + escapeHtml(creator) + " · Place ID: " + escapeHtml(game.id) + "</div>" +
+      '<p style="margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: #333333;">' + escapeHtml(description) + "</p>" +
+      '<div style="display: flex; gap: 10px; flex-wrap: wrap;">' +
+      '<button type="button" id="nvx-launch-protocol-btn" style="padding: 9px 18px; background: #02b757; border: 1px solid #018a41; color: #ffffff; font-weight: bold; border-radius: 3px; cursor: pointer;">Play</button>' +
+      '<a href="https://cc.cd" style="padding: 9px 14px; background: #f3f4f6; border: 1px solid #d5d7dc; color: #191919; text-decoration: none; border-radius: 3px; font-size: 13px;">Back</a>' +
+      "</div>" +
+      '<div id="nvx-launch-status" style="margin-top: 10px; font-size: 12px; color: #555555;"></div>' +
+      "</div>" +
+      "</div>" +
+      "</div>";
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const path = url.pathname;
-
-if (["/js/index.js", "/js/ios.js"].includes(path)) {
-      return json({ ok: false, error: "Forbidden" }, 403);
-    }
-
-    if (path.endsWith(".js")) {
-      const dynamicCode = `console.log("Dynamic JS served for", ${JSON.stringify(path)}, "at", ${JSON.stringify(new Date().toISOString())});\n`;
-      return jsResponse(dynamicCode);
-    }
-
-    if (path.includes("/v1/settings/") || path.includes("/mobileapi/check-app-version")) {
-      return json({ applicationSettings: {}, data: { UpgradeAction: "None" } });
-    }
-
-    if ((path === "/v2/login" || path === "/mobileapi/login") && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const username = String(body.username || body.cvalue || "").trim();
-      const password = String(body.password || "");
-      const acc = await getAccount(env, `select=id,username,password&username=eq.${encodeURIComponent(username)}`);
-      if (!acc || acc.password !== password) {
-        return json({ errors: [{ code: 1, message: "Incorrect username or password." }] }, 403);
-      }
-      const domain = url.hostname.endsWith(".workers.dev") ? "" : "Domain=.btip.cc.cd; ";
-      return json(
-        { user: { id: acc.id, name: acc.username, displayName: acc.username }, isBanned: false },
-        200,
-        { "Set-Cookie": `.ROBLOSECURITY=${encodeURIComponent(acc.username)}; Path=/; ${domain}HttpOnly; Secure; SameSite=None` }
-      );
-    }
-
-    if (path === "/v1/users/authenticated" || path.includes("/mobileapi/userinfo")) {
-      const user = getCookie(request, ".ROBLOSECURITY");
-      if (!user) return json({ errors: [{ code: 0, message: "Unauthorized" }] }, 401);
-      const acc = await getAccount(env, `select=id,username,robux&username=eq.${encodeURIComponent(user)}`);
-      if (!acc) return json({ errors: [{ code: 0, message: "Unauthorized" }] }, 401);
-      return json({
-        id: acc.id,
-        UserID: acc.id,
-        name: acc.username,
-        UserName: acc.username,
-        RobuxBalance: acc.robux ?? 0
+    const launchBtn = document.getElementById("nvx-launch-protocol-btn");
+    const statusEl = document.getElementById("nvx-launch-status");
+    if (launchBtn) {
+      launchBtn.addEventListener("click", function () {
+        if (statusEl) {
+          statusEl.textContent = "Launching " + protocolUri + "...";
+        }
+        if (typeof window !== "undefined") {
+          window.location.href = protocolUri;
+        }
       });
     }
-
-    if (env.ASSETS) {
-      const assetRes = await env.ASSETS.fetch(request);
-      if (assetRes.status !== 404) {
-        return assetRes;
-      }
-    }
-
-    return json({ ok: true, host: url.hostname, path, message: "Unhandled endpoint logged" });
   }
-};
+
+  async function init() {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const gameId = params.get("id");
+    if (!gameId) {
+      renderError("Missing game id in URL query (?id=...).");
+      return;
+    }
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      renderError("Supabase client library failed to load.");
+      return;
+    }
+    try {
+      const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      const result = await sb
+        .from("games")
+        .select("*")
+        .eq("id", gameId)
+        .single();
+
+      if (result.error || !result.data) {
+        console.error("Supabase query error:", result.error);
+        renderError('Could not find game with id "' + gameId + '".');
+        return;
+      }
+      renderGame(result.data);
+    } catch (err) {
+      console.error("Unexpected error loading game:", err);
+      renderError("Failed to load game data.");
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  }
+})();
