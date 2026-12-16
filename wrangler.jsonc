@@ -1,25 +1,13 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bloxtip",
-  "main": "./js/ios.js",
+  "main": "./src/index.js", // Point this to your actual server-side Worker file
   "compatibility_date": "2026-12-05",
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "run_worker_first": [
-      "/game.js",
-      "/game.js/",
-      "/js/game.js",
-      "/js/game.js/",
-      "/ios.js",
-      "/ios.js/",
-      "/js/ios.js",
-      "/js/ios.js/",
-      "/asset.js",
-      "/asset.js/",
-      "/js/asset.js",
-      "/js/asset.js/",
       "/v1/*",
       "/v2/*",
       "/mobileapi/*"
