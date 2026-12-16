@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bloxtip",
-  "main": "./src/index.js", // Point this to your actual server-side Worker file
+  "main": "./js/index.js",
   "compatibility_date": "2026-12-05",
   "assets": {
     "directory": ".",
