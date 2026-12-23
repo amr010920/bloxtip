@@ -19,18 +19,23 @@ AGENT_HOST = "127.0.0.1"
 AGENT_PORT = 8787
 SHARED_KEY = "CHANGE_ME_SHARED_SECRET"
 
-AGENT_CODE = r'''import hashlib
-import http.server
+# Public archive candidates (raw binaries; may still need patching/AppSettings for your revival)
+RCC_DOWNLOAD_URLS = {
+    2015: "https://archive.roblonium.com/Client/Windows/RCCService/Legacy/0.206.0.62042.exe",
+    2016: "https://archive.roblonium.com/Client/Windows/RCCService/Legacy/0.285.0.49012.exe",
+}
+
+AGENT_CODE = r'''import http.server
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
-import sys
 import threading
 import time
+import urllib.request
 import uuid
+import zipfile
 from pathlib import Path
 
 HOST = "127.0.0.1"
@@ -39,6 +44,11 @@ SHARED_KEY = os.environ.get("AGENT_SHARED_KEY", "CHANGE_ME_SHARED_SECRET")
 RCC_ROOT = Path(os.environ.get("RCC_ROOT", r"C:\rcc"))
 JOBS_ROOT = Path(os.environ.get("RCC_JOBS_ROOT", r"C:\rcc_jobs"))
 LOG_PATH = Path(os.environ.get("AGENT_LOG", r"C:\agent.log"))
+
+try:
+    RCC_URLS = json.loads(os.environ.get("RCC_URLS_JSON", "{}"))
+except Exception:
+    RCC_URLS = {}
 
 JOBS_ROOT.mkdir(parents=True, exist_ok=True)
 LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -84,26 +94,53 @@ def pick_port(preferred: int, min_port: int, max_port: int) -> int:
     return preferred
 
 
-def find_custom_rcc(year: int, job_dir: Path) -> Path | None:
+def find_rcc_exe(year: int, job_dir: Path) -> Path | None:
+    year_dir = RCC_ROOT / str(year)
     candidates = [
-        RCC_ROOT / str(year) / "RCCService.exe",
-        RCC_ROOT / f"rcc{year}" / "RCCService.exe",
-        RCC_ROOT / str(year) / "RobloxServer.exe",
-        RCC_ROOT / "RCCService.exe",
+        year_dir / "RCCService.exe",
+        year_dir / "RobloxServer.exe",
         job_dir / "version_pack" / "RCCService.exe",
     ]
     for c in candidates:
         if c.exists():
             return c
-    if RCC_ROOT.exists():
-        for root, _, files in os.walk(RCC_ROOT):
+    if year_dir.exists():
+        for root, _, files in os.walk(year_dir):
             for name in files:
-                low = name.lower()
-                if "rcc" in low and low.endswith(".exe"):
-                    p = Path(root) / name
-                    if str(year) in str(p) or not (RCC_ROOT / str(year)).exists():
-                        return p
+                if name.lower().endswith(".exe"):
+                    return Path(root) / name
     return None
+
+
+def auto_download_rcc(year: int) -> tuple[bool, str]:
+    url = str(RCC_URLS.get(str(year)) or RCC_URLS.get(year) or "").strip()
+    if not url:
+        return False, f"no URL for {year}"
+
+    year_dir = RCC_ROOT / str(year)
+    year_dir.mkdir(parents=True, exist_ok=True)
+    target = year_dir / "RCCService.exe"
+    tmp_path = year_dir / f"download_{year}.bin"
+
+    try:
+        log(f"Downloading RCC {year} from {url}")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=180) as r, open(tmp_path, "wb") as f:
+            f.write(r.read())
+
+        if url.lower().endswith(".zip") or zipfile.is_zipfile(tmp_path):
+            with zipfile.ZipFile(tmp_path, "r") as zf:
+                zf.extractall(year_dir)
+            tmp_path.unlink(missing_ok=True)
+            return True, f"extracted zip for {year}"
+
+        if target.exists():
+            target.unlink()
+        tmp_path.replace(target)
+        return True, f"downloaded {target}"
+    except Exception as e:
+        tmp_path.unlink(missing_ok=True)
+        return False, f"download failed: {e}"
 
 
 def parse_multipart(headers, body: bytes):
@@ -178,8 +215,7 @@ class AgentHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _authorized(self) -> bool:
-        key = self.headers.get("x-host-key", "")
-        return key == SHARED_KEY
+        return self.headers.get("x-host-key", "") == SHARED_KEY
 
     def do_GET(self) -> None:
         if self.path.startswith("/health"):
@@ -245,7 +281,6 @@ class AgentHandler(http.server.BaseHTTPRequestHandler):
             zip_path = job_dir / (zname or "pack.zip")
             zip_path.write_bytes(zdata)
             try:
-                import zipfile
                 extract_dir = job_dir / "version_pack"
                 extract_dir.mkdir(exist_ok=True)
                 with zipfile.ZipFile(zip_path, "r") as zf:
@@ -253,16 +288,21 @@ class AgentHandler(http.server.BaseHTTPRequestHandler):
             except Exception as e:
                 log(f"Job {job_id}: version_pack extract warning: {e}")
 
-        rcc_exe = find_custom_rcc(year, job_dir)
+        rcc_exe = find_rcc_exe(year, job_dir)
+        source = "local"
         if rcc_exe is None:
-            msg = f"No custom RCC binary found for year {year} under {RCC_ROOT}"
+            ok_dl, source = auto_download_rcc(year)
+            log(f"Job {job_id}: {source}")
+            rcc_exe = find_rcc_exe(year, job_dir)
+
+        if rcc_exe is None:
+            msg = f"No RCC binary available for year {year} ({source})"
             log(f"ERROR job {job_id}: {msg}")
             self._send_json(400, {"ok": False, "error": msg, "job_id": job_id})
             return
 
         port = pick_port(preferred_port, min_port, max_port)
         job_log = job_dir / "rcc.log"
-
         cmd = [str(rcc_exe), "-console", "-verbose", "-placeid", "0", "-port", str(port)]
         if map_path and map_path.exists():
             cmd.extend(["-file", str(map_path)])
@@ -279,7 +319,6 @@ class AgentHandler(http.server.BaseHTTPRequestHandler):
             )
         except Exception as e:
             log_fp.close()
-            log(f"ERROR spawning RCC for job {job_id}: {e}")
             self._send_json(500, {"ok": False, "error": str(e), "job_id": job_id})
             return
 
@@ -297,6 +336,7 @@ class AgentHandler(http.server.BaseHTTPRequestHandler):
             "ok": True,
             "job_id": job_id,
             "port": port,
+            "rcc_source": source,
             "rcc_exe": str(rcc_exe),
             "self_test": diag,
         })
@@ -308,8 +348,7 @@ class AgentHandler(http.server.BaseHTTPRequestHandler):
 def main() -> None:
     RCC_ROOT.mkdir(parents=True, exist_ok=True)
     log(f"Agent listening on http://{HOST}:{PORT} (RCC_ROOT={RCC_ROOT})")
-    server = http.server.ThreadingHTTPServer((HOST, PORT), AgentHandler)
-    server.serve_forever()
+    http.server.ThreadingHTTPServer((HOST, PORT), AgentHandler).serve_forever()
 
 
 if __name__ == "__main__":
@@ -324,25 +363,43 @@ def ensure_agent_py() -> None:
         print(f"Wrote/updated {AGENT_PATH}", flush=True)
 
 
+def download_rcc_if_missing(year: int) -> None:
+    year_dir = RCC_ROOT / str(year)
+    year_dir.mkdir(parents=True, exist_ok=True)
+    if any(year_dir.rglob("*.exe")):
+        return
+    url = RCC_DOWNLOAD_URLS.get(year, "").strip()
+    if not url:
+        return
+    target = year_dir / "RCCService.exe"
+    tmp_path = year_dir / f"download_{year}.bin"
+    try:
+        print(f"Downloading RCC {year} from {url}...", flush=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=180) as r, open(tmp_path, "wb") as f:
+            f.write(r.read())
+        tmp_path.replace(target)
+        print(f"Saved {target}", flush=True)
+    except Exception as e:
+        tmp_path.unlink(missing_ok=True)
+        print(f"RCC {year} download failed: {e}", flush=True)
+
+
 def ensure_cloudflared() -> Path | None:
     if CLOUDFLARED_PATH.exists():
         return CLOUDFLARED_PATH
     for cand in (r"C:\Program Files (x86)\cloudflared\cloudflared.exe", r"C:\Program Files\cloudflared\cloudflared.exe"):
         if Path(cand).exists():
             return Path(cand)
-    urls = [
-        "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe",
-    ]
-    for url in urls:
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=30) as r, open(CLOUDFLARED_PATH, "wb") as f:
-                f.write(r.read())
-            print(f"Downloaded cloudflared to {CLOUDFLARED_PATH}", flush=True)
-            return CLOUDFLARED_PATH
-        except Exception as e:
-            print(f"cloudflared download failed ({e})", flush=True)
-    return None
+    try:
+        url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=30) as r, open(CLOUDFLARED_PATH, "wb") as f:
+            f.write(r.read())
+        return CLOUDFLARED_PATH
+    except Exception as e:
+        print(f"cloudflared download failed ({e})", flush=True)
+        return None
 
 
 def wait_agent_health(timeout_sec: float = 10.0) -> bool:
@@ -358,9 +415,8 @@ def wait_agent_health(timeout_sec: float = 10.0) -> bool:
 
 def main() -> None:
     ensure_agent_py()
-    RCC_ROOT.mkdir(parents=True, exist_ok=True)
-    (RCC_ROOT / "2016").mkdir(parents=True, exist_ok=True)
-    (RCC_ROOT / "2015").mkdir(parents=True, exist_ok=True)
+    for y in (2015, 2016):
+        download_rcc_if_missing(y)
 
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
@@ -368,6 +424,7 @@ def main() -> None:
     env["AGENT_SHARED_KEY"] = SHARED_KEY
     env["RCC_ROOT"] = str(RCC_ROOT)
     env["AGENT_LOG"] = str(LOG_PATH)
+    env["RCC_URLS_JSON"] = json.dumps({str(k): v for k, v in RCC_DOWNLOAD_URLS.items() if v})
 
     agent_proc = subprocess.Popen(
         [sys.executable, "-u", str(AGENT_PATH)],
@@ -400,20 +457,16 @@ def main() -> None:
                 tunnel_url = m.group(0)
                 break
 
-    endpoint_data = {
+    ENDPOINT_PATH.write_text(json.dumps({
         "local_url": f"http://{AGENT_HOST}:{AGENT_PORT}",
         "tunnel_url": tunnel_url,
         "rcc_root": str(RCC_ROOT),
         "updated_at": int(time.time()),
-    }
-    ENDPOINT_PATH.write_text(json.dumps(endpoint_data, indent=2), encoding="utf-8")
-    print(f"Endpoint written to {ENDPOINT_PATH}: {tunnel_url or endpoint_data['local_url']}", flush=True)
-    print(f"Drop your custom RCC binaries in {RCC_ROOT}\\2016\\RCCService.exe and {RCC_ROOT}\\2015\\RCCService.exe", flush=True)
+    }, indent=2), encoding="utf-8")
 
     try:
         while True:
             if agent_proc.poll() is not None:
-                print("Agent exited; restarting...", flush=True)
                 agent_proc = subprocess.Popen([sys.executable, "-u", str(AGENT_PATH)], env=env)
                 wait_agent_health()
             time.sleep(3)
