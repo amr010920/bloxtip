@@ -1,128 +1,166 @@
+import ctypes
+import importlib.util
+import json
 import os
-import socket
+import re
+import shutil
 import subprocess
 import sys
-import uuid
-import zipfile
-from pathlib import Path
+import time
+import urllib.request
 
-ROOT = Path(r"C:\GameHost")
-JOBS_DIR = ROOT / "jobs"
-VERSIONS_ROOT = ROOT / "versions" / "ver=ralpha"
-SHARED_KEY = "CHANGE_ME_SHARED_SECRET"
+HOST = "127.0.0.1"
+PORT = 8787
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CLOUDFLARED_PATH = os.path.join(BASE_DIR, "cloudflared.exe")
+CLOUDFLARED_URL = (
+    "https://github.com/cloudflare/cloudflared/releases/latest/download/"
+    "cloudflared-windows-amd64.exe"
+)
+STATE_FILE = os.path.join(BASE_DIR, "agent_endpoint.json")
+REQUIRED_MODULES = {
+    "fastapi": "fastapi",
+    "uvicorn": "uvicorn[standard]",
+}
 
-def bootstrap():
-    ROOT.mkdir(parents=True, exist_ok=True)
-    JOBS_DIR.mkdir(parents=True, exist_ok=True)
 
-    for mod, pkg in [("fastapi", "fastapi"), ("uvicorn", "uvicorn"), ("multipart", "python-multipart")]:
-        try:
-            __import__(mod)
-        except ImportError:
-            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", pkg])
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
 
-    subprocess.run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-Command",
-            "if (-not (Get-NetFirewallRule -DisplayName 'VPS Host Agent 8787' -ErrorAction SilentlyContinue)) { "
-            "New-NetFirewallRule -DisplayName 'VPS Host Agent 8787' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8787 -Profile Any | Out-Null }",
-        ],
-        check=False,
+
+def ensure_python_packages():
+    missing = [
+        pkg for mod, pkg in REQUIRED_MODULES.items()
+        if importlib.util.find_spec(mod) is None
+    ]
+    if not missing:
+        print("[OK] Python packages present (fastapi, uvicorn).")
+        return
+
+    print(f"[FIX] Installing missing packages: {', '.join(missing)}")
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--upgrade", *missing])
+
+
+def ensure_cloudflared() -> str | None:
+    on_path = shutil.which("cloudflared")
+    if on_path:
+        print(f"[OK] cloudflared found on PATH: {on_path}")
+        return on_path
+
+    if os.path.isfile(CLOUDFLARED_PATH) and os.path.getsize(CLOUDFLARED_PATH) > 1_000_000:
+        print(f"[OK] cloudflared found: {CLOUDFLARED_PATH}")
+        return CLOUDFLARED_PATH
+
+    print("[FIX] Downloading cloudflared-windows-amd64.exe...")
+    tmp_path = CLOUDFLARED_PATH + ".download"
+    try:
+        req = urllib.request.Request(
+            CLOUDFLARED_URL,
+            headers={"User-Agent": "bootstrap-agent/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp, open(tmp_path, "wb") as out:
+            shutil.copyfileobj(resp, out)
+        os.replace(tmp_path, CLOUDFLARED_PATH)
+        print(f"[OK] Downloaded cloudflared to {CLOUDFLARED_PATH}")
+        return CLOUDFLARED_PATH
+    except Exception as exc:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        print(f"[WARN] Could not download cloudflared automatically: {exc}")
+        return None
+
+
+def ensure_firewall_rule():
+    if not is_admin():
+        print("[SKIP] Not running as Administrator; skipping firewall rule repair.")
+        return
+
+    rule_name = "VPS Host Agent 8787"
+    check = subprocess.run(
+        ["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule_name}"],
+        capture_output=True,
+        text=True,
     )
+    if check.returncode != 0:
+        print(f"[FIX] Creating firewall rule '{rule_name}'...")
+        subprocess.run(
+            [
+                "netsh", "advfirewall", "firewall", "add", "rule",
+                f"name={rule_name}", "dir=in", "action=allow",
+                "protocol=TCP", f"localport={PORT}", "profile=any",
+            ],
+            check=False,
+        )
+    else:
+        print(f"[OK] Firewall rule '{rule_name}' exists.")
 
-bootstrap()
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
-from pydantic import BaseModel
-
-app = FastAPI()
-procs: dict[str, subprocess.Popen] = {}
-
-def check_key(x_host_key: str | None):
-    if x_host_key != SHARED_KEY:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-def find_free_udp_port(min_port: int, max_port: int, preferred: int) -> int:
-    order = [preferred] + [p for p in range(min_port, max_port + 1) if p != preferred]
-    for port in order:
-        if port < min_port or port > max_port:
-            continue
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+def wait_for_agent(timeout: float = 25.0) -> bool:
+    deadline = time.time() + timeout
+    urls = [f"http://{HOST}:{PORT}/health", f"http://{HOST}:{PORT}/docs", f"http://{HOST}:{PORT}/"]
+    while time.time() < deadline:
+        for url in urls:
             try:
-                s.bind(("0.0.0.0", port))
-                return port
-            except OSError:
-                continue
-    raise HTTPException(status_code=503, detail="No free UDP port in range")
+                with urllib.request.urlopen(url, timeout=2) as resp:
+                    if resp.status < 500:
+                        return True
+            except Exception:
+                pass
+        time.sleep(0.5)
+    return False
 
-def find_exe(year_dir: Path) -> Path | None:
-    names = ["RobloxPlayerBeta.exe", "RobloxApp.exe", "RobloxStudioBeta.exe", "RobloxApp_studio.exe"]
-    for name in names:
-        matches = list(year_dir.rglob(name))
-        if matches:
-            return matches[0]
-    return None
 
-@app.post("/host")
-async def host_server(
-    name: str = Form(...),
-    year: int = Form(2016),
-    preferred_port: int = Form(53640),
-    min_port: int = Form(53640),
-    max_port: int = Form(53649),
-    host: str = Form("Player"),
-    map: UploadFile = File(...),
-    version_pack: UploadFile | None = File(None),
-    x_host_key: str | None = Header(None),
-):
-    check_key(x_host_key)
-    job_id = uuid.uuid4().hex[:12]
-    job_dir = JOBS_DIR / job_id
-    job_dir.mkdir(parents=True, exist_ok=True)
+def write_endpoint_state(url: str):
+    payload = {"agent_url": url, "updated_at": int(time.time())}
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
 
-    map_path = job_dir / Path(map.filename or "place.rbxl").name
-    map_path.write_bytes(await map.read())
 
-    year_dir = VERSIONS_ROOT / str(year)
-    exe = find_exe(year_dir) if year_dir.exists() else None
+def main():
+    ensure_python_packages()
+    ensure_firewall_rule()
+    cloudflared_bin = ensure_cloudflared()
 
-    if exe is None:
-        if version_pack is None:
-            raise HTTPException(status_code=400, detail="Client missing on VPS and no version_pack zip uploaded")
-        zip_path = job_dir / "version_pack.zip"
-        zip_path.write_bytes(await version_pack.read())
-        year_dir.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(year_dir)
-        exe = find_exe(year_dir)
-        if exe is None:
-            raise HTTPException(status_code=400, detail="Uploaded zip did not contain a valid server/client exe")
-
-    port = find_free_udp_port(min_port, max_port, preferred_port)
-    lua = (
-        f"local ns = game:GetService('NetworkServer'); "
-        f"game:Load('{map_path.as_uri()}'); "
-        f"game:GetService('Players').PlayerAdded:Connect(function(p) p:LoadCharacter() end); "
-        f"ns:Start({port}, 10); "
-        f"game:GetService('RunService'):Run()"
+    agent_proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "agent:app", "--host", HOST, "--port", str(PORT)],
+        cwd=BASE_DIR,
     )
-    args = [str(exe), "-script", lua] if exe.name.lower() == "robloxplayerbeta.exe" else [str(exe), str(map_path), "-script", lua]
-    procs[job_id] = subprocess.Popen(args, cwd=str(exe.parent))
-    return {"job_id": job_id, "port": port}
 
-class StopReq(BaseModel):
-    job_id: str
+    tunnel_proc = None
+    try:
+        if not wait_for_agent():
+            raise RuntimeError(f"agent.py did not respond on http://{HOST}:{PORT}")
+        print(f"[OK] agent.py is listening on http://{HOST}:{PORT}")
 
-@app.post("/stop")
-def stop_server(req: StopReq, x_host_key: str | None = Header(None)):
-    check_key(x_host_key)
-    proc = procs.pop(req.job_id, None)
-    if proc and proc.poll() is None:
-        proc.terminate()
-    return {"ok": True}
+        if cloudflared_bin:
+            tunnel_proc = subprocess.Popen(
+                [cloudflared_bin, "tunnel", "--url", f"http://{HOST}:{PORT}"],
+                cwd=BASE_DIR,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            for line in tunnel_proc.stdout:
+                print(line, end="")
+                match = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+                if match:
+                    url = match.group(0)
+                    write_endpoint_state(url)
+                    print(f"\n[READY] Tunnel URL saved to {STATE_FILE}: {url}\n")
+            tunnel_proc.wait()
+        else:
+            print("[WARN] Running local agent only; external users cannot reach it without a tunnel/port.")
+            agent_proc.wait()
+    finally:
+        if tunnel_proc and tunnel_proc.poll() is None:
+            tunnel_proc.terminate()
+        if agent_proc.poll() is None:
+            agent_proc.terminate()
+
 
 if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8787)
+    main()
