@@ -1,5 +1,4 @@
 import ctypes
-import importlib.util
 import json
 import os
 import re
@@ -8,20 +7,52 @@ import subprocess
 import sys
 import time
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = "127.0.0.1"
 PORT = 8787
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+AGENT_PATH = os.path.join(BASE_DIR, "agent.py")
+PIP_LOG_PATH = os.path.join(BASE_DIR, "pip_install.log")
+AGENT_LOG_PATH = os.path.join(BASE_DIR, "agent.log")
 CLOUDFLARED_PATH = os.path.join(BASE_DIR, "cloudflared.exe")
 CLOUDFLARED_URL = (
     "https://github.com/cloudflare/cloudflared/releases/latest/download/"
     "cloudflared-windows-amd64.exe"
 )
 STATE_FILE = os.path.join(BASE_DIR, "agent_endpoint.json")
-REQUIRED_MODULES = {
-    "fastapi": "fastapi",
-    "uvicorn": "uvicorn[standard]",
-}
+
+DEFAULT_AGENT_CODE = """import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path in ("/", "/health"):
+            body = json.dumps({"status": "ok"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        _ = self.rfile.read(length)
+        body = json.dumps({"ok": True, "path": self.path}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        return
+
+ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()
+"""
 
 
 def is_admin() -> bool:
@@ -31,53 +62,58 @@ def is_admin() -> bool:
         return False
 
 
-def ensure_python_packages():
-    missing = [
-        pkg for mod, pkg in REQUIRED_MODULES.items()
-        if importlib.util.find_spec(mod) is None
-    ]
-    if not missing:
-        print("[OK] Python packages present (fastapi, uvicorn).")
+def ensure_agent_file():
+    if os.path.isfile(AGENT_PATH) and os.path.getsize(AGENT_PATH) > 0:
+        print(f"[OK] {AGENT_PATH} exists.")
         return
 
-    print(f"[FIX] Installing missing packages: {', '.join(missing)}")
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "--upgrade", *missing])
+    print(f"[FIX] Creating {AGENT_PATH}...")
+    with open(AGENT_PATH, "w", encoding="utf-8") as f:
+        f.write(DEFAULT_AGENT_CODE)
 
 
-def ensure_cloudflared() -> str | None:
+def try_pip_install(packages):
+    if not packages:
+        return
+    print(f"[FIX] Trying pip install ({', '.join(packages)}) -> {PIP_LOG_PATH}")
+    with open(PIP_LOG_PATH, "w", encoding="utf-8") as log:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--upgrade", *packages],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    if proc.returncode == 0:
+        print("[OK] pip install succeeded.")
+    else:
+        print(f"[WARN] pip install exited with {proc.returncode}; continuing with stdlib agent.")
+
+
+def ensure_cloudflared():
     on_path = shutil.which("cloudflared")
     if on_path:
-        print(f"[OK] cloudflared found on PATH: {on_path}")
         return on_path
-
     if os.path.isfile(CLOUDFLARED_PATH) and os.path.getsize(CLOUDFLARED_PATH) > 1_000_000:
-        print(f"[OK] cloudflared found: {CLOUDFLARED_PATH}")
         return CLOUDFLARED_PATH
 
-    print("[FIX] Downloading cloudflared-windows-amd64.exe...")
     tmp_path = CLOUDFLARED_PATH + ".download"
     try:
-        req = urllib.request.Request(
-            CLOUDFLARED_URL,
-            headers={"User-Agent": "bootstrap-agent/1.0"},
-        )
+        req = urllib.request.Request(CLOUDFLARED_URL, headers={"User-Agent": "vps-bootstrap/1.0"})
         with urllib.request.urlopen(req, timeout=60) as resp, open(tmp_path, "wb") as out:
             shutil.copyfileobj(resp, out)
         os.replace(tmp_path, CLOUDFLARED_PATH)
-        print(f"[OK] Downloaded cloudflared to {CLOUDFLARED_PATH}")
+        print(f"[OK] Downloaded {CLOUDFLARED_PATH}")
         return CLOUDFLARED_PATH
     except Exception as exc:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
-        print(f"[WARN] Could not download cloudflared automatically: {exc}")
+        print(f"[WARN] cloudflared download failed: {exc}")
         return None
 
 
 def ensure_firewall_rule():
     if not is_admin():
-        print("[SKIP] Not running as Administrator; skipping firewall rule repair.")
         return
-
     rule_name = "VPS Host Agent 8787"
     check = subprocess.run(
         ["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule_name}"],
@@ -85,7 +121,6 @@ def ensure_firewall_rule():
         text=True,
     )
     if check.returncode != 0:
-        print(f"[FIX] Creating firewall rule '{rule_name}'...")
         subprocess.run(
             [
                 "netsh", "advfirewall", "firewall", "add", "rule",
@@ -94,46 +129,50 @@ def ensure_firewall_rule():
             ],
             check=False,
         )
-    else:
-        print(f"[OK] Firewall rule '{rule_name}' exists.")
 
 
-def wait_for_agent(timeout: float = 25.0) -> bool:
+def wait_for_agent(timeout: float = 15.0) -> bool:
     deadline = time.time() + timeout
-    urls = [f"http://{HOST}:{PORT}/health", f"http://{HOST}:{PORT}/docs", f"http://{HOST}:{PORT}/"]
+    url = f"http://{HOST}:{PORT}/health"
     while time.time() < deadline:
-        for url in urls:
-            try:
-                with urllib.request.urlopen(url, timeout=2) as resp:
-                    if resp.status < 500:
-                        return True
-            except Exception:
-                pass
-        time.sleep(0.5)
+        try:
+            with urllib.request.urlopen(url, timeout=2) as resp:
+                if resp.status < 500:
+                    return True
+        except Exception:
+            time.sleep(0.4)
     return False
 
 
 def write_endpoint_state(url: str):
-    payload = {"agent_url": url, "updated_at": int(time.time())}
     with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+        json.dump({"agent_url": url, "updated_at": int(time.time())}, f, indent=2)
 
 
 def main():
-    ensure_python_packages()
+    ensure_agent_file()
     ensure_firewall_rule()
+    if "--with-fastapi" in sys.argv:
+        try_pip_install(["fastapi", "uvicorn[standard]"])
     cloudflared_bin = ensure_cloudflared()
 
+    agent_log = open(AGENT_LOG_PATH, "w", encoding="utf-8")
     agent_proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "agent:app", "--host", HOST, "--port", str(PORT)],
+        [sys.executable, AGENT_PATH],
         cwd=BASE_DIR,
+        stdout=agent_log,
+        stderr=subprocess.STDOUT,
     )
 
     tunnel_proc = None
     try:
         if not wait_for_agent():
+            agent_log.flush()
+            with open(AGENT_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+                print(f.read())
             raise RuntimeError(f"agent.py did not respond on http://{HOST}:{PORT}")
-        print(f"[OK] agent.py is listening on http://{HOST}:{PORT}")
+
+        print(f"[OK] agent.py listening on http://{HOST}:{PORT}")
 
         if cloudflared_bin:
             tunnel_proc = subprocess.Popen(
@@ -150,16 +189,16 @@ def main():
                 if match:
                     url = match.group(0)
                     write_endpoint_state(url)
-                    print(f"\n[READY] Tunnel URL saved to {STATE_FILE}: {url}\n")
+                    print(f"\n[READY] Saved {url} -> {STATE_FILE}\n")
             tunnel_proc.wait()
         else:
-            print("[WARN] Running local agent only; external users cannot reach it without a tunnel/port.")
             agent_proc.wait()
     finally:
         if tunnel_proc and tunnel_proc.poll() is None:
             tunnel_proc.terminate()
         if agent_proc.poll() is None:
             agent_proc.terminate()
+        agent_log.close()
 
 
 if __name__ == "__main__":
