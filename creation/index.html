@@ -1,215 +1,575 @@
-<!DOCTYPE html>
-<html class="light" dir="ltr" lang="en" style="height: 100%;">
-<head>
-  <meta charset="utf-8">
+<html xml:lang="en"><head>
+  <title>Develop - osaka</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,requiresActiveX=true">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Create & Publish - Bloxtip</title>
-  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/Untitled-removebg-preview.png">
-
+  <meta name="page-meta" data-internal-page-name="Create">
+  <link rel="icon" href="https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/Untitled-removebg-preview.png">
+  <link rel="stylesheet" href="https://static.rbxcdn.com/css/MainCSS___b2bba0a47f95848cfd8732c2de6dbd61_m.css/fetch">
+  <link rel="stylesheet" href="https://static.rbxcdn.com/css/477130306ca27547d1449dae7a2c36e4d2fc07a01ae01aa95aa8e0f8ca99903f.css/fetch">
+  <link rel="stylesheet" href="https://static.rbxcdn.com/css/72cd3aca154fd66b2ada809c31d17a2ee0cf653f89ccbbffe4e44025a4afd35e.css/fetch">
+  <link rel="stylesheet" href="https://static.rbxcdn.com/css/55b250e8473888792f885d898973a13692fb22157baf61aaffa62ce4545f3408.css/fetch">
+  <link rel="stylesheet" href="https://static.rbxcdn.com/css/07f5b59fb60c38714d158959762437960e85cfaaa6408ad4e930f38e82e6a73c.css/fetch">
+  <link rel="stylesheet" href="https://static.rbxcdn.com/css/page___91825b3be413a38849e2e953de59bd55_m.css/fetch">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/js/index.js" defer></script>
-
   <style>
-    :root {
-      --theme-navbar-bg: #0074BD;
-      --theme-primary: #02b757;
-      --theme-primary-hover: #00cc61;
+    #header.rbx-header {
+      background-color: #0074BD !important;
+      border-bottom: 1px solid #005d96 !important;
     }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; width: 100%; }
-    body { background: #e3e3e3; color: #191919; font-family: Arial, sans-serif; display: flex; flex-direction: column; }
-
-    .navbar {
-      height: 40px;
-      background-color: var(--theme-navbar-bg);
-      width: 100%;
+    #header.rbx-header .nav-menu-title,
+    #header.rbx-header .text-header,
+    #header.rbx-header .age-bracket-label,
+    #header.rbx-header .age-bracket-label-username,
+    #header.rbx-header #user-robux,
+    #header.rbx-header .rbx-text-navbar-right {
+      color: #ffffff !important;
+    }
+    #header.rbx-header .rbx-navbar-header {
       display: flex;
       align-items: center;
-      padding: 0 15px;
+      height: 40px;
     }
-
-    .nav-link { color: white; text-decoration: none; font-size: 13px; font-weight: bold; }
-
-    .main { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 25px 20px; overflow-y: auto; }
-    .create-box { background: white; padding: 30px; border: 1px solid #ccc; border-radius: 4px; width: 100%; max-width: 540px; }
-    .create-box h1 { font-size: 22px; margin-bottom: 15px; color: #0074BD; }
-
-    .tab-selector { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; border-bottom: 1px solid #ccc; padding-bottom: 10px; }
-    .tab-btn { background: none; border: none; font-size: 14px; font-weight: bold; color: #666; cursor: pointer; padding: 4px 8px; }
-    .tab-btn.active { color: #0074BD; border-bottom: 2px solid #0074BD; }
-
-    .form-group { margin-bottom: 15px; }
-    .form-group label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 13px; }
-    .form-group input[type="text"],
-    .form-group input[type="number"],
-    .form-group input[type="file"],
-    .form-group select { width: 100%; padding: 8px; border: 1px solid #ccc; font-size: 14px; background: #fff; }
-    .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-    .checkbox-row input { width: auto; }
-
-    .preview-box {
-      border: 1px dashed #bbb;
-      background: #fafafa;
-      padding: 10px;
-      border-radius: 3px;
-      margin-bottom: 15px;
+    #header.rbx-header .navbar-header {
+      float: none !important;
+      display: inline-flex;
+      align-items: center;
+      height: 100%;
+      margin: 0 !important;
+    }
+    .novrex-brand-logo {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center;
+      gap: 8px;
+      height: 40px !important;
+      padding: 0 8px 0 0 !important;
+      margin: 0 !important;
+      font-weight: 700;
+      font-size: 16px;
+      line-height: 1;
+      color: #ffffff !important;
+      text-decoration: none;
+    }
+    .novrex-brand-logo img {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      display: block;
+      object-fit: cover;
+    }
+    #header.rbx-header .rbx-navbar > li > a {
+      display: flex;
+      align-items: center;
+      height: 40px;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
+    }
+    .tab-item-disabled {
+      opacity: 0.45;
+      pointer-events: none;
+      cursor: default;
+      color: #777777 !important;
+    }
+    .novrex-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+    }
+    .novrex-modal-backdrop.open {
+      display: flex;
+    }
+    .novrex-modal-box {
+      background: #ffffff;
+      border: 1px solid #b8b8b8;
+      width: 100%;
+      max-width: 460px;
+      padding: 18px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.3);
+    }
+    .novrex-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #e3e3e3;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .novrex-modal-header h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+      color: #191919;
+    }
+    .novrex-modal-close {
+      background: none;
+      border: none;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      color: #666;
+    }
+    .novrex-field {
+      margin-bottom: 12px;
+    }
+    .novrex-field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #333;
+    }
+    .novrex-field input[type="text"],
+    .novrex-field input[type="number"],
+    .novrex-field textarea,
+    .novrex-field select {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid #b8b8b8;
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    .novrex-modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .novrex-status {
+      font-size: 12px;
+      color: #0074bd;
+      margin-top: 8px;
+    }
+    .novrex-error {
+      color: #d9534f;
+    }
+    .novrex-debug-box,
+    #error-box.show {
+      background: #fff3cd;
+      border: 1px solid #ffeeba;
+      color: #856404;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      display: block;
+    }
+    .novrex-debug-box,
+    #error-box {
       display: none;
     }
-    .preview-box.show { display: block; }
-    .preview-row { display: flex; align-items: center; gap: 12px; }
-    .preview-box img {
-      width: 72px;
-      height: 72px;
-      object-fit: contain;
-      background: #fff;
-      border: 1px solid #ddd;
+    #image-preview-box {
+      display: none;
+      border: 1px solid #dcdcdc;
+      padding: 8px;
+      margin-bottom: 12px;
+      background: #fafafa;
+      font-size: 12px;
     }
-    .preview-meta { font-size: 12px; color: #444; line-height: 1.45; }
-
-    .publish-btn { width: 100%; padding: 10px; background: var(--theme-primary); color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 2px; font-size: 14px; }
-    .publish-btn:hover { background: var(--theme-primary-hover); }
-    .publish-btn:disabled { background: #888; cursor: not-allowed; }
-
-    .error { background: #fee; color: #c00; padding: 8px; margin-bottom: 15px; display: none; font-size: 13px; border: 1px solid #f5c2c2; border-radius: 2px; }
-    .error.show { display: block; }
-    .section-form { display: none; }
-    .section-form.active { display: block; }
+    #image-preview-box.show {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #image-preview-img {
+      max-width: 96px;
+      max-height: 72px;
+      border: 1px solid #ccc;
+    }
+    .section-form {
+      display: none;
+      padding: 12px 0;
+    }
+    .section-form.active {
+      display: block;
+    }
+    .nvx-game-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .nvx-game-tile {
+      border: 1px solid #dcdcdc;
+      background: #fff;
+      padding: 8px;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nvx-game-thumb {
+      width: 100%;
+      height: 100px;
+      object-fit: cover;
+      border: 1px solid #e5e5e5;
+    }
+    .nvx-game-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #191919;
+    }
+    .nvx-game-creator {
+      font-size: 11px;
+      color: #666;
+    }
+    .nvx-empty-note {
+      color: #757575;
+      padding: 10px 0;
+      font-size: 13px;
+    }
+    #catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .item-card {
+      border: 1px solid #dcdcdc;
+      background: #fff;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .item-img {
+      width: 100%;
+      height: 100px;
+      object-fit: cover;
+    }
+    .item-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .item-creator {
+      font-size: 11px;
+      color: #666;
+    }
+    .item-price-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .buy-btn {
+      width: 100%;
+      padding: 5px 8px;
+      background: #0074BD;
+      color: #fff;
+      border: 1px solid #005d96;
+      cursor: pointer;
+      font-size: 12px;
+    }
   </style>
 </head>
-<body>
-
-  <nav class="navbar">
-    <a href="../" class="nav-link">← Back to Home</a>
-  </nav>
-
-  <main class="main">
-    <div class="create-box">
-      <h1>Creator</h1>
-      <div class="error" id="error-box"></div>
-
-      <div class="tab-selector">
-        <button type="button" class="tab-btn active" onclick="switchTab('game', event)">Games</button>
-        <button type="button" class="tab-btn" onclick="switchTab('item', event)">Catalog Item</button>
-        <button type="button" class="tab-btn" onclick="switchTab('toolbox', event)">Toolbox</button>
-        <button type="button" class="tab-btn" onclick="switchTab('plugin', event)">Plugin</button>
-        <button type="button" class="tab-btn" onclick="switchTab('image', event)">Image</button>
-      </div>
-
-      <!-- PUBLISH GAME FORM -->
-      <form id="form-game" class="section-form active" onsubmit="publishGame(event)">
-        <div class="form-group">
-          <label for="game-title">Title</label>
-          <input type="text" id="game-title" required placeholder="My Awesome 2013 Place">
-        </div>
-        <div class="form-group">
-          <label for="game-year">Game Client Year</label>
-          <select id="game-year">
-            <option value="2010">2010</option>
-            <option value="2011">2011</option>
-            <option value="2012">2012</option>
-            <option value="2013" selected>2013</option>
-            <option value="2014">2014</option>
-            <option value="2014">2015</option>
-            <option value="2014">2016</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="game-file">Upload .rbxl File <span style="font-weight:normal; color:#777;">(Max 15 MB)</span></label>
-          <input type="file" id="game-file" accept=".rbxl,.rbxlx" required>
-        </div>
-        <div class="form-group">
-          <label for="game-thumb">Thumbnail Image URL <span style="font-weight:normal; color:#777;">(Optional)</span></label>
-          <input type="text" id="game-thumb" placeholder="https://raw.githubusercontent.com/...">
-        </div>
-        <button type="submit" class="publish-btn" id="pub-game-btn">Publish Game</button>
-      </form>
-
-      <!-- PUBLISH ITEM FORM -->
-      <form id="form-item" class="section-form" onsubmit="publishCatalogItem(event)">
-        <div class="form-group">
-          <label for="item-name">Item Name</label>
-          <input type="text" id="item-name" required placeholder="Cool Red Hoodie">
-        </div>
-        <div class="form-group">
-          <label for="item-category">Category</label>
-          <select id="item-category">
-            <option value="Shirt">Shirt</option>
-            <option value="Pants">Pants</option>
-            <option value="Face">Face</option>
-            <option value="Hair">Hair</option>
-            <option value="Hat">Hat</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="item-img">Item Image / Decal URL</label>
-          <input type="text" id="item-img" required placeholder="https://raw.githubusercontent.com/...">
-        </div>
-        <div class="form-group">
-          <label for="item-price">Price (Robux)</label>
-          <input type="number" id="item-price" value="0" min="0">
-        </div>
-        <button type="submit" class="publish-btn" id="pub-item-btn">Publish Item & Add to Inventory</button>
-      </form>
-
-      <!-- PUBLISH TOOLBOX ITEM FORM -->
-      <form id="form-toolbox" class="section-form" onsubmit="publishToolboxItem(event)">
-        <div class="form-group">
-          <label for="toolbox-name">Item Name</label>
-          <input type="text" id="toolbox-name" required placeholder="Cool Part">
-        </div>
-        <div class="form-group">
-          <label for="toolbox-file">Model File (.rbxmx / .xml) <span style="font-weight:normal; color:#777;">(Max 15 MB)</span></label>
-          <input type="file" id="toolbox-file" accept=".rbxmx,.xml" required>
-        </div>
-        <button type="submit" class="publish-btn" id="pub-toolbox-btn">Publish to Toolbox</button>
-      </form>
-
-      <!-- PUBLISH PLUGIN FORM -->
-      <form id="form-plugin" class="section-form" onsubmit="publishPlugin(event)">
-        <div class="form-group">
-          <label for="plugin-name">Plugin Name</label>
-          <input type="text" id="plugin-name" required placeholder="Part Resize Tool">
-        </div>
-        <div class="form-group">
-          <label for="plugin-asset-id">Plugin Asset ID <span style="font-weight:normal; color:#777;">(Optional — auto-generated if empty)</span></label>
-          <input type="text" id="plugin-asset-id" placeholder="e.g. 142314093">
-        </div>
-        <div class="form-group">
-          <label for="plugin-file">Plugin File (.rbxmx / .lua / .luau / .xml) <span style="font-weight:normal; color:#777;">(Optional, Max 15 MB)</span></label>
-          <input type="file" id="plugin-file" accept=".rbxmx,.lua,.luau,.xml">
-        </div>
-        <div class="form-group checkbox-row">
-          <input type="checkbox" id="plugin-enabled" checked>
-          <label for="plugin-enabled" style="margin:0; font-weight:normal;">Enable plugin in Studio Manage Plugins immediately</label>
-        </div>
-        <button type="submit" class="publish-btn" id="pub-plugin-btn">Publish Plugin</button>
-      </form>
-
-      <!-- PUBLISH LOW-QUALITY IMAGE / DECAL FORM -->
-      <div id="form-image" class="section-form">
-        <form id="image-upload-form" onsubmit="publishImageAsset(event)">
-          <div class="form-group">
-            <label for="image-name">Image Name</label>
-            <input type="text" id="image-name" required placeholder="Brick Texture or ImageLabel">
+<body id="rbx-body" data-performance-relative-value="0.005" data-internal-page-name="Create" data-send-event-percentage="0">
+  <div class="nav-container no-gutter-ads">
+    <div id="header" class="navbar-fixed-top rbx-header light-theme gotham-font" data-isauthenticated="true" role="navigation">
+      <div class="container-fluid">
+        <div class="rbx-navbar-header">
+          <div data-behavior="nav-notification" class="rbx-nav-collapse" onselectstart="return false">
+            <span class="icon-nav-menu"></span>
           </div>
-          <div class="form-group">
-            <label for="image-file">Image File <span style="font-weight:normal; color:#777;">(PNG, JPG, WebP, GIF)</span></label>
-            <input type="file" id="image-file" accept="image/*" required onchange="previewCompressedImage()">
+          <div class="navbar-header">
+            <a class="navbar-brand novrex-brand-logo" href="/games">
+              <img src="https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/Untitled-removebg-preview.png" alt="Novrex Icon">
+            </a>
           </div>
-
-          <div class="preview-box" id="image-preview-box">
-            <div class="preview-row">
-              <img id="image-preview-img" alt="Compressed preview">
-              <div class="preview-meta" id="image-preview-meta">Compressing...</div>
+        </div>
+        <ul class="nav rbx-navbar hidden-xs hidden-sm col-md-5 col-lg-4">
+          <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/games">Games</a></li>
+          <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/catalog/">Catalog</a></li>
+          <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/develop">Create</a></li>
+          <li class="cursor-pointer"><a class="font-header-2 buy-robux nav-menu-title text-header" href="/upgrades/robux?ctx=nav">Currency</a></li>
+        </ul>
+        <div id="navbar-universal-search" class="navbar-left rbx-navbar-search col-xs-5 col-sm-6 col-md-2 col-lg-3" data-behavior="univeral-search" role="search">
+          <div class="input-group">
+            <input id="navbar-search-input" class="form-control input-field" type="text" placeholder="Search" maxlength="120">
+            <div class="input-group-btn">
+              <button id="navbar-search-btn" class="input-addon-btn" type="submit">
+                <span class="icon-nav-search"></span>
+              </button>
             </div>
           </div>
-
-          <button type="submit" class="publish-btn" id="pub-image-btn">Upload</button>
-        </form>
+        </div>
+        <div class="navbar-right rbx-navbar-right">
+          <ul class="nav navbar-right rbx-navbar-icon-group">
+            <li id="navbar-setting" class="navbar-icon-item">
+              <a class="rbx-menu-item roblox-popover-close" href="/my/account">
+                <span class="icon-nav-settings roblox-popover-close" id="nav-settings"></span>
+              </a>
+            </li>
+            <li id="navbar-robux" class="navbar-icon-item">
+              <a id="nav-robux-icon" class="nav-robux-icon rbx-menu-item" href="/My/Money.aspx">
+                <span class="icon-robux-28x28 roblox-popover-close" id="nav-robux"></span>
+                <span class="rbx-text-navbar-right text-header" id="user-robux">0</span>
+              </a>
+            </li>
+          </ul>
+          <div class="xsmall age-bracket-label text-header">
+            <span class="age-bracket-label-username font-caption-header" id="header-username">Guest</span>: 13+
+          </div>
+        </div>
       </div>
     </div>
-  </main>
 
-</body>
-</html>
+    <div id="navigation" class="rbx-left-col light-theme gotham-font" data-behavior="left-col">
+      <ul>
+        <li class="text-lead">
+          <a class="text-nav font-header-2 text-overflow" href="/users/profile" id="left-profile-link"><span id="nvx-left-username">Guest</span></a>
+        </li>
+        <li class="rbx-divider"></li>
+      </ul>
+      <div class="rbx-scrollbar" data-toggle="scrollbar" onselectstart="return false">
+        <ul class="left-col-list">
+          <li><a href="/home" id="nav-home" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-home"></span></div><span class="font-header-2 dynamic-ellipsis-item">Home</span></a></li>
+          <li><a href="/users/profile" id="nav-profile" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-profile"></span></div><span class="font-header-2 dynamic-ellipsis-item">Profile</span></a></li>
+          <li id="navigation-messages"><a href="/my/messages/#!/inbox" id="nav-message" data-count="0" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-message"></span></div><span class="font-header-2 dynamic-ellipsis-item" title="Messages">Messages</span></a></li>
+          <li id="navigation-friends"><a href="/users/friends" id="nav-friends" data-count="0" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-friends"></span></div><span class="font-header-2 dynamic-ellipsis-item" title="Friends">Friends</span></a></li>
+          <li><a href="/my/avatar" id="nav-character" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-charactercustomizer"></span></div><span class="font-header-2 dynamic-width-item">Avatar</span></a></li>
+          <li><a href="/users/inventory" id="nav-inventory" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-inventory"></span></div><span class="font-header-2 dynamic-width-item">Inventory</span></a></li>
+          <li><a href="/my/money.aspx" id="nav-trade" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-trade"></span></div><span class="font-header-2 dynamic-ellipsis-item">Trade</span></a></li>
+          <li><a href="/my/groups" id="nav-group" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-group"></span></div><span class="font-header-2 dynamic-ellipsis-item">Groups</span></a></li>
+          <li><a href="/feeds/" id="nav-my-feed" class="dynamic-overflow-container text-nav"><div><span class="icon-nav-my-feed"></span></div><span class="font-header-2 dynamic-ellipsis-item">My Feed</span></a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="navContent" class="nav-content logged-in">
+      <div class="nav-content-inner">
+        <div id="MasterContainer">
+          <div>
+            <div class="alert-container">
+              <noscript><div class="alert-info">Please enable Javascript to use all the features on this site.</div></noscript>
+            </div>
+            <div id="BodyWrapper">
+              <div id="RepositionBody">
+                <div id="Body" class="body-width">
+                  <div id="novrex-error-banner" class="novrex-debug-box"></div>
+                  <div id="error-box"></div>
+                  <div id="TosAgreementInfo" data-terms-check-needed="False"></div>
+                  <div id="DevelopTabs" class="tab-container">
+                    <div id="MyCreationsTabLink" class="tab-active" data-url="/develop">My Creations</div>
+                    <div id="GroupCreationsTabLink" data-url="/develop/groups" style="display:none">Group Creations</div>
+                    <div id="LibraryTabLink" data-url="/develop/library">Library</div>
+                    <div id="DevExTabLink" data-url="/develop/developer-exchange" style="opacity:0.45;pointer-events:none;cursor:default;">Developer Exchange</div>
+                  </div>
+
+                  <div>
+                    <div id="MyCreationsTab" class="tab-active">
+                      <div class="BuildPageContent" data-groupid="">
+                        <input id="assetTypeId" name="assetTypeId" type="hidden" value="0">
+                        <input id="isTgaUploadEnabled" name="isTgaUploadEnabled" type="hidden" value="True">
+
+                        <table id="build-page" data-asset-type-id="0" data-showcases-enabled="true" data-edit-opens-studio="True">
+                          <tbody><tr>
+                            <td class="menu-area divider-right">
+                              <a href="#games" data-tab="game" class="tab-item tab-item-selected tab-btn active">Games</a>
+                              <a href="#places" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Places</a>
+                              <a href="#models" data-tab="toolbox" class="tab-item tab-btn">Models</a>
+                              <a href="#decals" data-tab="image" class="tab-item tab-btn">Decals</a>
+                              <a href="#badges" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Badges</a>
+                              <a href="#game-passes" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Game Passes</a>
+                              <a href="#audio" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Audio</a>
+                              <a href="#animations" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Animations</a>
+                              <a href="#meshes" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Meshes</a>
+                              <a href="#user-ads" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">User Ads</a>
+                              <a href="#sponsored-games" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Sponsored Games</a>
+                              <a href="#shirts" data-tab="catalog" class="tab-item tab-btn">Shirts</a>
+                              <a href="#tshirts" data-tab="catalog" class="tab-item tab-btn">T-Shirts</a>
+                              <a href="#pants" data-tab="catalog" class="tab-item tab-btn">Pants</a>
+                              <a href="#plugins" data-tab="plugin" class="tab-item tab-btn">Plugins</a>
+
+                              <div id="StudioWidget">
+                                <div class="widget-name"><h3>Developer Resources</h3></div>
+                                <div class="content">
+                                  <div id="LeftColumn">
+                                    <div class="studio-icon">
+                                      <img src="https://images.rbxcdn.com/3da410727fa2670dcb4f31316643138a.svg.gzip" alt="Studio">
+                                    </div>
+                                  </div>
+                                  <div id="RightColumn">
+                                    <ul>
+                                      <li><a href="#studio" class="studio-launch">Studio</a></li>
+                                      <li><a href="#docs">Docs</a></li>
+                                      <li><a href="#community">Community</a></li>
+                                    </ul>
+                                  </div>
+                                </div>
+                              </div>
+                              <a href="/translator-portal" class="btn btn-secondary-sm">Translator Portal</a>
+                            </td>
+
+                            <td class="content-area">
+                              <table class="section-header">
+                                <tbody><tr>
+                                  <td class="content-title">
+                                    <div>
+                                      <h2 id="section-heading" class="header-text">Games</h2>
+                                      <span class="aside-text" id="nvx-home-greeting"></span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              </tbody></table>
+
+                              <form id="form-game" class="section-form active" onsubmit="publishGame(event)">
+                                <div class="novrex-field"><label for="game-title">Game Title</label><input id="game-title" type="text" required></div>
+                                <div class="novrex-field">
+                                  <label for="game-year">Year</label>
+                                  <select id="game-year" required>
+                                    <option value="2016" selected>2016</option>
+                                    <option value="2015">2015</option>
+                                    <option value="2014">2014</option>
+                                    <option value="2013">2013</option>
+                                    <option value="2012">2012</option>
+                                    <option value="2011">2011</option>
+                                    <option value="2010">2010</option>
+                                  </select>
+                                </div>
+                                <div class="novrex-field"><label for="game-thumb">Thumbnail URL</label><input id="game-thumb" type="text" placeholder="https://..."></div>
+                                <div class="novrex-field"><label for="game-file">Place File (.rbxl / .rbxlx)</label><input id="game-file" type="file" accept=".rbxl,.rbxlx,.xml" required></div>
+                                <button id="pub-game-btn" class="btn-medium btn-primary" type="submit">Publish Game</button>
+                              </form>
+
+                              <form id="image-upload-form" onsubmit="publishImageAsset(event)">
+                                <div id="form-image" class="section-form">
+                                  <div class="novrex-field"><label for="image-name">Decal Name</label><input id="image-name" type="text" required></div>
+                                  <div class="novrex-field"><label for="image-file">Image File</label><input id="image-file" type="file" accept="image/*" onchange="previewCompressedImage()" required></div>
+                                  <div id="image-preview-box">
+                                    <img id="image-preview-img" alt="Preview">
+                                    <div id="image-preview-meta"></div>
+                                  </div>
+                                  <button id="pub-image-btn" class="btn-medium btn-primary" type="submit">Upload</button>
+                                </div>
+                              </form>
+
+                              <form id="form-toolbox" class="section-form" onsubmit="publishToolboxItem(event)">
+                                <div class="novrex-field"><label for="toolbox-name">Model Name</label><input id="toolbox-name" type="text" required></div>
+                                <div class="novrex-field"><label for="toolbox-file">Model File (.rbxmx / .xml)</label><input id="toolbox-file" type="file" accept=".rbxmx,.xml" required></div>
+                                <button id="pub-toolbox-btn" class="btn-medium btn-primary" type="submit">Publish to Toolbox</button>
+                              </form>
+
+                              <form id="form-catalog" class="section-form" onsubmit="publishCatalogItem(event)">
+                                <div class="novrex-field"><label for="item-name">Item Name</label><input id="item-name" type="text" required></div>
+                                <div class="novrex-field">
+                                  <label for="item-category">Category</label>
+                                  <select id="item-category">
+                                    <option value="Shirt">Shirt</option>
+                                    <option value="T-Shirt">T-Shirt</option>
+                                    <option value="Pants">Pants</option>
+                                    <option value="Hat">Hat</option>
+                                    <option value="Gear">Gear</option>
+                                  </select>
+                                </div>
+                                <div class="novrex-field"><label for="item-img">Image URL</label><input id="item-img" type="text" placeholder="https://..."></div>
+                                <div class="novrex-field"><label for="item-price">Price (Robux)</label><input id="item-price" type="number" min="0" value="0"></div>
+                                <button id="pub-item-btn" class="btn-medium btn-primary" type="submit">Publish Item &amp; Add to Inventory</button>
+                              </form>
+
+                              <form id="form-plugin" class="section-form" onsubmit="publishPlugin(event)">
+                                <div class="novrex-field"><label for="plugin-name">Plugin Name</label><input id="plugin-name" type="text" required></div>
+                                <div class="novrex-field"><label for="plugin-asset-id">Asset ID (Optional)</label><input id="plugin-asset-id" type="text"></div>
+                                <div class="novrex-field"><label for="plugin-file">Plugin File (Optional)</label><input id="plugin-file" type="file"></div>
+                                <div class="novrex-field"><label><input id="plugin-enabled" type="checkbox" checked> Enabled</label></div>
+                                <button id="pub-plugin-btn" class="btn-medium btn-primary" type="submit">Publish Plugin</button>
+                              </form>
+
+                              <div id="nvx-all-games-content"></div>
+                              <div id="recently-visited-places-content" style="display:none;"></div>
+                              <div id="my-favorites-games-content" style="display:none;"></div>
+                              <h3 id="nvx-friends-heading" style="display:none;"></h3>
+                              <ul id="nvx-friends-list" style="display:none;"></ul>
+                              <div id="nvx-nav-auth" style="display:none;"></div>
+                            </td>
+                          </tr>
+                        </tbody></table>
+                      </div>
+                    </div>
+
+                    <div id="LibraryTab" style="display:none;">
+                      <div style="padding:16px;">
+                        <h3>Catalog &amp; Library</h3>
+                        <div id="catalog-grid"></div>
+                      </div>
+                    </div>
+
+                    <div id="DeveloperExchangeTab" style="display:none;"></div>
+                  </div>
+
+                  <div style="clear:both"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <footer class="container-footer" id="footer-container"></footer>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      const myTab = document.getElementById("MyCreationsTabLink");
+      const libTab = document.getElementById("LibraryTabLink");
+      const myPanel = document.getElementById("MyCreationsTab");
+      const libPanel = document.getElementById("LibraryTab");
+      const heading = document.getElementById("section-heading");
+      const leftProfile = document.getElementById("left-profile-link");
+      const leftUser = document.getElementById("nvx-left-username");
+      const headerUser = document.getElementById("header-username");
+
+      function syncHeaderUser() {
+        const name = (leftUser && leftUser.textContent ? leftUser.textContent : "Guest").trim() || "Guest";
+        if (leftProfile && leftProfile.firstChild === leftUser) {
+          leftProfile.setAttribute("title", name);
+        }
+        if (headerUser) headerUser.textContent = name;
+      }
+
+      if (leftUser) {
+        const obs = new MutationObserver(syncHeaderUser);
+        obs.observe(leftUser, { childList: true, characterData: true, subtree: true });
+        syncHeaderUser();
+      }
+
+      if (myTab && libTab) {
+        myTab.addEventListener("click", () => {
+          myTab.classList.add("tab-active");
+          libTab.classList.remove("tab-active");
+          myPanel.style.display = "block";
+          libPanel.style.display = "none";
+        });
+        libTab.addEventListener("click", () => {
+          libTab.classList.add("tab-active");
+          myTab.classList.remove("tab-active");
+          myPanel.style.display = "none";
+          libPanel.style.display = "block";
+          if (typeof window.initCatalog === "function") window.initCatalog();
+        });
+      }
+
+      document.querySelectorAll(".menu-area a[data-tab]").forEach((link) => {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          document.querySelectorAll(".menu-area .tab-item").forEach((el) => {
+            el.classList.remove("tab-item-selected", "active");
+          });
+          link.classList.add("tab-item-selected", "active");
+          const tab = link.getAttribute("data-tab");
+          if (heading) heading.textContent = link.textContent;
+          if (typeof window.switchTab === "function") {
+            window.switchTab(tab, e);
+          }
+        });
+      });
+    });
+  </script>
+</body></html>
