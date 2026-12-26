@@ -12,9 +12,10 @@ const _k = [
   118, 50, 68, 78, 103, 95, 67, 110, 48, 107, 108, 119, 107, 88
 ];
 
-const CSRF_TOKEN = "osakka-csrf-2016";
 const DEFAULT_THUMB =
-  "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/defaultgamethumbnail.png";
+  "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/Untitled-removebg-preview.png";
+const STORAGE_BUCKET = "develop-assets";
+const CSRF_TOKEN = "osakka-csrf-2016";
 
 function corsHeaders(request) {
   return {
@@ -71,13 +72,22 @@ function escapeHtml(v) {
     .replace(/"/g, "&quot;");
 }
 
+function slugifyGameName(name) {
+  return (
+    String(name || "game")
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "game"
+  );
+}
+
 function prefersJson(request, url) {
   if (url.searchParams.get("format") === "html") return false;
   if (url.searchParams.get("format") === "json") return true;
   const accept = (request.headers.get("accept") || "").toLowerCase();
   const xrw = (request.headers.get("x-requested-with") || "").toLowerCase();
-  if (accept.includes("application/json") || xrw.includes("xmlhttprequest")) return true;
-  return false;
+  return accept.includes("application/json") || xrw.includes("xmlhttprequest");
 }
 
 function base64UrlEncode(bytes) {
@@ -165,7 +175,7 @@ function extractToken(request, url) {
     request.headers.get("x-auth-token") ||
     "";
   if (headerToken) return headerToken.trim();
-  const cookieToken = getCookie(request, ".ROBLOSECURITY");
+  const cookieToken = getCookie(request, ".ROBLOSECURITY") || getCookie(request, "nvx_session");
   if (cookieToken) return cookieToken.trim();
   return (
     url.searchParams.get("token") ||
@@ -188,12 +198,14 @@ async function readCredentials(request) {
 }
 
 function getConfig(env) {
-  const accountsUrl = (env.SUPABASE_URL || _d(_u)).replace(/\/+$/g, "");
-  const accountsKey = env.SUPABASE_SERVICE_KEY || env.SUPABASE_ANON_KEY || _d(_k);
+  const hiddenUrl = _d(_u);
+  const hiddenKey = _d(_k);
+  const accountsUrl = (env.SUPABASE_URL || hiddenUrl).replace(/\/+$/g, "");
+  const accountsKey = env.SUPABASE_SERVICE_KEY || env.SUPABASE_ANON_KEY || hiddenKey;
   const gamesUrl = (env.SUPABASE_GAMES_URL || accountsUrl).replace(/\/+$/g, "");
   const gamesKey = env.SUPABASE_GAMES_KEY || accountsKey;
   const secret = env.SESSION_SECRET || accountsKey;
-  return { accountsUrl, accountsKey, gamesUrl, gamesKey, secret };
+  return { accountsUrl, accountsKey, gamesUrl, gamesKey, secret, hiddenUrl, hiddenKey };
 }
 
 async function supabaseFetch(baseUrl, apiKey, pathAndQuery) {
@@ -224,94 +236,100 @@ async function supabaseInsert(baseUrl, apiKey, table, row) {
   return { ok: res.ok, status: res.status, data };
 }
 
-async function fetchGamesWithFallback(cfg, limit = 50) {
+function resolveThumb(raw, baseUrl) {
+  if (!raw) return DEFAULT_THUMB;
+  const s = String(raw).trim();
+  if (!s) return DEFAULT_THUMB;
+  if (/^https?:\/\//i.test(s)) return s;
+  const clean = s.replace(/^\/+/, "");
+  const objPath = clean.startsWith(`${STORAGE_BUCKET}/`)
+    ? clean.slice(STORAGE_BUCKET.length + 1)
+    : clean;
+  return `${baseUrl}/storage/v1/object/public/${STORAGE_BUCKET}/${encodeURI(objPath)}`;
+}
+
+async function fetchPublicGames(cfg, limit = 50) {
   const targets = [
-    { url: cfg.gamesUrl, key: cfg.gamesKey },
-    { url: cfg.accountsUrl, key: cfg.accountsKey },
-    { url: _d(_u), key: _d(_k) },
+    { base: cfg.gamesUrl, key: cfg.gamesKey },
+    { base: cfg.accountsUrl, key: cfg.accountsKey },
+    { base: cfg.hiddenUrl, key: cfg.hiddenKey },
   ];
   const seen = new Set();
   let last = { ok: false, status: 502, data: null };
+
   for (const t of targets) {
-    if (!t.url || !t.key) continue;
-    const sig = `${t.url}|${t.key}`;
+    if (!t.base || !t.key) continue;
+    const sig = `${t.base}|${t.key}`;
     if (seen.has(sig)) continue;
     seen.add(sig);
-    const res = await supabaseFetch(t.url, t.key, `games?select=*&limit=${limit}`);
-    last = res;
-    if (res.ok && Array.isArray(res.data)) return res;
+
+    const queries = [
+      `games?select=*&is_public=eq.true&order=id.asc&limit=${limit}`,
+      `games?select=*&limit=${limit}`,
+    ];
+    for (const q of queries) {
+      const res = await supabaseFetch(t.base, t.key, q);
+      last = res;
+      if (res.ok && Array.isArray(res.data)) {
+        const publicRows = res.data.filter(
+          (g) => g && (g.is_public === true || g.is_public === undefined)
+        );
+        return { ok: true, status: res.status, data: publicRows.length ? publicRows : res.data };
+      }
+    }
   }
   return last;
 }
 
-async function findGameRowWithFallback(cfg, id) {
-  const trimmed = String(id ?? "").trim();
-  const isNum = /^\d+$/.test(trimmed);
-  const targets = [
-    { url: cfg.gamesUrl, key: cfg.gamesKey },
-    { url: cfg.accountsUrl, key: cfg.accountsKey },
-    { url: _d(_u), key: _d(_k) },
-  ];
-  const seen = new Set();
-  let last = { ok: false, status: 404, data: null, row: null };
-
-  for (const t of targets) {
-    if (!t.url || !t.key) continue;
-    const sig = `${t.url}|${t.key}`;
-    if (seen.has(sig)) continue;
-    seen.add(sig);
-
-    const filter = isNum
-      ? `or=(id.eq.${encodeURIComponent(trimmed)},place_id.eq.${encodeURIComponent(trimmed)})`
-      : `id.eq.${encodeURIComponent(trimmed)}`;
-
-    let res = await supabaseFetch(t.url, t.key, `games?${filter}&select=*&limit=1`);
-    if (res.ok && Array.isArray(res.data) && res.data[0]) {
-      return { ...res, row: res.data[0] };
-    }
-
-    const all = await supabaseFetch(t.url, t.key, `games?select=*&limit=100`);
-    if (all.ok && Array.isArray(all.data)) {
-      const hit = all.data.find((g, i) =>
-        [g.id, g.place_id, g.universe_id, String(i + 1)]
-          .filter((v) => v !== undefined && v !== null)
-          .map((v) => String(v))
-          .includes(trimmed)
-      );
-      if (hit) return { ...all, row: hit };
-      last = { ...all, row: null };
-    } else {
-      last = { ...res, row: null };
+async function fetchUserNameMap(cfg) {
+  const map = new Map();
+  const res = await supabaseFetch(cfg.accountsUrl, cfg.accountsKey, "users?select=*&limit=200");
+  if (res.ok && Array.isArray(res.data)) {
+    for (const u of res.data) {
+      const label = u.username || u.name || u.display_name;
+      if (!label) continue;
+      if (u.id !== undefined && u.id !== null) map.set(String(u.id), String(label));
+      if (u.username) map.set(String(u.username), String(label));
     }
   }
-  return last;
+  return map;
 }
 
 function buildCookieHeader(token) {
   return `.ROBLOSECURITY=${encodeURIComponent(token)}; Path=/; SameSite=Lax; Max-Age=604800`;
 }
 
-function mapGameRow(g, idx, origin) {
+function mapGameRow(g, idx, origin, baseUrl, userMap) {
   const placeId = g.place_id ?? g.id ?? idx + 1;
-  const thumb =
-    g.thumbnail_url ?? g.thumbnail ?? g.icon_url ?? g.game_thumbnail ?? DEFAULT_THUMB;
+  const title = g.title ?? g.name ?? "Untitled Game";
+  const slug = slugifyGameName(title);
+  const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "Novrex";
+  const creatorName = (userMap && userMap.get(String(creatorKey))) || String(creatorKey);
+  const thumb = resolveThumb(
+    g.thumbnail_url ?? g.thumbnail ?? g.icon_url ?? g.game_thumbnail ?? DEFAULT_THUMB,
+    baseUrl
+  );
+  const pathUrl = `/games/${encodeURIComponent(placeId)}/${encodeURIComponent(slug)}`;
+
   return {
     id: placeId,
     placeId,
     PlaceID: placeId,
     universeId: g.universe_id ?? placeId,
     GameId: g.universe_id ?? placeId,
-    name: g.name ?? g.title ?? "Untitled Game",
-    Name: g.name ?? g.title ?? "Untitled Game",
+    name: title,
+    Name: title,
+    slug,
     description: g.description ?? "",
-    creatorName: g.creator_name ?? g.creator ?? "osakka",
-    CreatorName: g.creator_name ?? g.creator ?? "osakka",
+    creatorName,
+    CreatorName: creatorName,
     playing: Number(g.playing ?? g.player_count ?? 0),
     PlayerCount: Number(g.playing ?? g.player_count ?? 0),
     visits: Number(g.visits ?? 0),
     thumbnailUrl: thumb,
     ImageUrl: thumb,
-    GameDetailUrl: `${origin}/games/${placeId}`,
+    GameDetailUrl: `${origin}${pathUrl}`,
+    url: pathUrl,
   };
 }
 
@@ -319,40 +337,129 @@ function renderGamesHtml(games, q, origin) {
   const cards = games
     .map(
       (g) => `
-      <a class="card" href="${origin}/games/${encodeURIComponent(g.PlaceID)}">
-        <img src="${escapeHtml(g.ImageUrl)}" alt="${escapeHtml(g.Name)}" />
-        <div class="title">${escapeHtml(g.Name)}</div>
-        <div class="meta">by ${escapeHtml(g.CreatorName)} · ${g.PlayerCount} playing</div>
+      <a href="${escapeHtml(g.url)}" class="nvx-game-tile" title="${escapeHtml(g.description || g.Name)}">
+        <img src="${escapeHtml(g.ImageUrl)}" onerror="this.src='${escapeHtml(DEFAULT_THUMB)}'" alt="${escapeHtml(g.Name)}" class="nvx-game-thumb">
+        <div class="nvx-game-meta">
+          <div class="nvx-game-title">${escapeHtml(g.Name)}</div>
+          <div class="nvx-game-creator">By ${escapeHtml(g.CreatorName)}</div>
+        </div>
       </a>`
     )
     .join("");
 
   return `<!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Games</title>
+<title>Games - osakka</title>
 <style>
-  body { margin:0; font-family:Arial,sans-serif; background:#e6e9ef; color:#1c222b; }
-  header { background:#1f3a60; color:#fff; padding:10px 12px; display:flex; gap:8px; }
-  input { flex:1; padding:8px; border:1px solid #9aa7b8; border-radius:0; }
-  button { padding:8px 12px; background:#2b6cb0; color:#fff; border:0; border-radius:0; }
-  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:10px; }
-  .card { display:block; text-decoration:none; color:inherit; background:#fff; border:1px solid #c6cfd9; padding:6px; }
-  .card img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#cfd6df; }
-  .title { font-weight:700; font-size:14px; margin-top:6px; }
-  .meta { font-size:12px; color:#526071; margin-top:2px; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:#e3e5e8; color:#191919; }
+  .nvx-topbar { position:sticky; top:0; z-index:50; background:#0074bd; color:#ffffff; padding:8px 14px; display:flex; align-items:center; gap:12px; }
+  .nvx-topbar a, .nvx-topbar span { color:#ffffff; text-decoration:none; font-size:13px; font-weight:600; }
+  .nvx-topbar form { margin-left:auto; display:flex; gap:6px; }
+  .nvx-topbar input { height:28px; padding:0 8px; border:1px solid #cbd5e1; border-radius:4px; color:#191919; background:#ffffff; font-size:13px; }
+  .nvx-topbar button { height:28px; padding:0 10px; border:0; border-radius:4px; background:#00a2ff; color:#ffffff; font-size:12px; font-weight:700; cursor:pointer; }
+  .nvx-wrap { max-width:1040px; margin:16px auto; padding:0 12px; }
+  .nvx-game-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; padding:8px 0; }
+  .nvx-game-tile { display:block; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; overflow:hidden; color:inherit; text-decoration:none; }
+  .nvx-game-tile:hover { border-color:#00a2ff; }
+  .nvx-game-thumb { width:100%; height:96px; object-fit:cover; display:block; background:#2b2e33; }
+  .nvx-game-meta { padding:8px; }
+  .nvx-game-title { font-size:13px; font-weight:700; color:#191919; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nvx-game-creator { font-size:11px; color:#666666; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 </style>
 </head>
 <body>
-  <header>
-    <form method="get" action="/search/games" style="display:flex;gap:8px;width:100%">
+  <div class="nvx-topbar">
+    <a href="/games">Games</a>
+    <a href="/catalog">Catalog</a>
+    <a href="/develop">Create</a>
+    <form method="get" action="/search/games">
       <input name="q" value="${escapeHtml(q)}" placeholder="Search games..." />
       <button type="submit">Search</button>
     </form>
-  </header>
-  <div class="grid">${cards || "<p style='padding:12px'>No games found.</p>"}</div>
+  </div>
+  <div class="nvx-wrap">
+    <div class="nvx-game-grid">${cards || "<div>No public games found.</div>"}</div>
+  </div>
+</body>
+</html>`;
+}
+
+function renderGameViewHtml(g, others, origin) {
+  const recCards = (others || [])
+    .slice(0, 6)
+    .map(
+      (item) => `
+      <a href="${escapeHtml(item.url)}" class="nvx-game-tile">
+        <img src="${escapeHtml(item.ImageUrl)}" onerror="this.src='${escapeHtml(DEFAULT_THUMB)}'" alt="${escapeHtml(item.Name)}" class="nvx-game-thumb">
+        <div class="nvx-game-meta">
+          <div class="nvx-game-title">${escapeHtml(item.Name)}</div>
+          <div class="nvx-game-creator">By ${escapeHtml(item.CreatorName)}</div>
+        </div>
+      </a>`
+    )
+    .join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${escapeHtml(g.Name)} - osakka</title>
+<style>
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:#e3e5e8; color:#191919; }
+  .nvx-topbar { position:sticky; top:0; z-index:50; background:#0074bd; color:#ffffff; padding:8px 14px; display:flex; align-items:center; gap:14px; }
+  .nvx-topbar a, .nvx-topbar span, .nvx-topbar button { color:#ffffff; text-decoration:none; font-size:13px; font-weight:600; }
+  .nvx-wrap { max-width:970px; margin:16px auto; padding:0 12px; }
+  .nvx-detail-main { display:flex; gap:16px; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; padding:14px; flex-wrap:wrap; }
+  .nvx-thumb-box { flex:0 0 420px; max-width:100%; background:#1e2228; border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .nvx-detail-thumb { width:100%; max-height:240px; object-fit:cover; display:block; margin-top:10px; }
+  .nvx-detail-side { flex:1; min-width:240px; display:flex; flex-direction:column; justify-content:space-between; }
+  .nvx-game-name { margin:0; font-size:24px; color:#191919; }
+  .nvx-creator { margin-top:4px; font-size:13px; color:#666666; }
+  .nvx-play-btn { margin-top:16px; display:inline-flex; align-items:center; justify-content:center; height:52px; max-width:320px; width:100%; background:#00b06f; color:#ffffff; border-radius:6px; font-size:18px; font-weight:700; text-decoration:none; }
+  .nvx-section { margin-top:14px; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; padding:14px; }
+  .nvx-section h3 { margin:0 0 8px; font-size:16px; }
+  .nvx-desc { margin:0; white-space:pre-wrap; font-size:13px; color:#333333; }
+  .nvx-game-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; padding:8px 0; }
+  .nvx-game-tile { display:block; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; overflow:hidden; color:inherit; text-decoration:none; }
+  .nvx-game-thumb { width:100%; height:96px; object-fit:cover; display:block; background:#2b2e33; }
+  .nvx-game-meta { padding:8px; }
+  .nvx-game-title { font-size:13px; font-weight:700; color:#191919; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nvx-game-creator { font-size:11px; color:#666666; margin-top:2px; }
+</style>
+</head>
+<body>
+  <div class="nvx-topbar">
+    <a href="/games">Games</a>
+    <a href="/catalog">Catalog</a>
+    <a href="/develop">Create</a>
+    <a href="/robux">Robux</a>
+  </div>
+  <div class="nvx-wrap">
+    <div class="nvx-detail-main">
+      <div class="nvx-thumb-box">
+        <img src="${escapeHtml(g.ImageUrl)}" onerror="this.src='${escapeHtml(DEFAULT_THUMB)}'" alt="${escapeHtml(g.Name)}" class="nvx-detail-thumb">
+      </div>
+      <div class="nvx-detail-side">
+        <div>
+          <h2 class="nvx-game-name">${escapeHtml(g.Name)}</h2>
+          <div class="nvx-creator">By ${escapeHtml(g.CreatorName)}</div>
+        </div>
+        <a class="nvx-play-btn" href="${origin}/play?placeId=${encodeURIComponent(g.PlaceID)}">Play</a>
+      </div>
+    </div>
+    <div class="nvx-section">
+      <h3>Description</h3>
+      <p class="nvx-desc">${escapeHtml(g.description || "No description.")}</p>
+    </div>
+    <div class="nvx-section">
+      <h3>Recommended Games</h3>
+      <div class="nvx-game-grid">${recCards}</div>
+    </div>
+  </div>
 </body>
 </html>`;
 }
@@ -365,8 +472,8 @@ function renderStatusHtml(title, message, backHref = "/games") {
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>${escapeHtml(title)}</title>
 </head>
-<body style="font-family:Arial,sans-serif;margin:0;padding:16px;background:#e6e9ef;color:#1c222b">
-  <div style="background:#fff;border:1px solid #c6cfd9;padding:14px">
+<body style="font-family:Arial,sans-serif;margin:0;padding:16px;background:#e3e5e8;color:#191919">
+  <div style="background:#fff;border:1px solid #d5d7dc;padding:14px;max-width:640px;margin:0 auto">
     <h2 style="margin:0 0 8px">${escapeHtml(title)}</h2>
     <p style="margin:0 0 12px">${escapeHtml(message)}</p>
     <a href="${escapeHtml(backHref)}">Back</a>
@@ -731,27 +838,50 @@ export default {
       return jsonResponse({ robux: session?.robux ?? 0, tickets: 0 }, 200, routeHdr, request);
     }
 
-    const gameMatch = lowerPath.match(/^\/games\/([^/]+)$/);
-    if (method === "GET" && gameMatch) {
-      const id = decodeURIComponent(gameMatch[1]).trim();
-      const lookup = await findGameRowWithFallback(cfg, id);
-      if (!lookup.row) {
-        const detail =
-          lookup.data?.message || lookup.data?.hint || `Supabase status ${lookup.status}`;
-        return htmlResponse(
-          renderStatusHtml("Game not found", `${id} — ${detail}`),
-          lookup.status === 400 ? 400 : 404,
-          routeHdr,
-          request
-        );
+    const gameViewMatch = lowerPath.match(/^\/games\/([^/]+)(?:\/([^/]+))?$/);
+    if (
+      method === "GET" &&
+      gameViewMatch &&
+      !["list", "list-json", "list-data"].includes(gameViewMatch[1])
+    ) {
+      const id = decodeURIComponent(gameViewMatch[1]).trim();
+      const slugParam = gameViewMatch[2] ? decodeURIComponent(gameViewMatch[2]).trim() : "";
+
+      const [gamesRes, userMap] = await Promise.all([
+        fetchPublicGames(cfg, 100),
+        fetchUserNameMap(cfg),
+      ]);
+
+      if (!gamesRes.ok || !Array.isArray(gamesRes.data)) {
+        const detail = gamesRes.data?.message || `Supabase status ${gamesRes.status || 502}`;
+        return htmlResponse(renderStatusHtml("Games unavailable", detail), gamesRes.status || 502, routeHdr, request);
       }
-      const g = mapGameRow(lookup.row, 0, origin);
-      return htmlResponse(
-        `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${escapeHtml(g.Name)}</title></head><body style="font-family:Arial,sans-serif;margin:0;padding:12px;background:#e6e9ef"><div style="background:#fff;border:1px solid #c6cfd9;padding:12px"><img src="${escapeHtml(g.ImageUrl)}" style="width:100%;max-height:220px;object-fit:cover"/><h2 style="margin:10px 0 4px">${escapeHtml(g.Name)}</h2><div style="color:#526071">by ${escapeHtml(g.CreatorName)} · ${g.PlayerCount} playing</div><p>${escapeHtml(g.description)}</p><p style="padding:8px;background:#f1f5f9;border:1px solid #cbd5e1">Joining is disabled for now.</p><a href="/games">Back to games</a></div></body></html>`,
-        200,
-        routeHdr,
-        request
+
+      const mappedAll = gamesRes.data.map((g, idx) =>
+        mapGameRow(g, idx, origin, cfg.gamesUrl, userMap)
       );
+
+      let found = mappedAll.find(
+        (g) => String(g.PlaceID) === id || String(g.id) === id
+      );
+      if (!found && slugParam) {
+        found = mappedAll.find((g) => g.slug === slugParam.toLowerCase());
+      }
+      if (!found) {
+        return htmlResponse(renderStatusHtml("Game not found", `No game for ${id}`), 404, routeHdr, request);
+      }
+
+      const expectedPath = `/games/${encodeURIComponent(found.PlaceID)}/${encodeURIComponent(found.slug)}`;
+      if (path !== expectedPath && !prefersJson(request, url)) {
+        return Response.redirect(`${origin}${expectedPath}`, 302);
+      }
+
+      if (prefersJson(request, url)) {
+        return jsonResponse(found, 200, routeHdr, request);
+      }
+
+      const others = mappedAll.filter((g) => String(g.PlaceID) !== String(found.PlaceID));
+      return htmlResponse(renderGameViewHtml(found, others, origin), 200, routeHdr, request);
     }
 
     if (
@@ -778,7 +908,11 @@ export default {
         .trim()
         .toLowerCase();
 
-      const query = await fetchGamesWithFallback(cfg, limit);
+      const [query, userMap] = await Promise.all([
+        fetchPublicGames(cfg, limit),
+        fetchUserNameMap(cfg),
+      ]);
+
       if (!query.ok || !Array.isArray(query.data)) {
         const detail =
           query.data?.message || query.data?.hint || `Supabase status ${query.status || 502}`;
@@ -801,16 +935,21 @@ export default {
         );
       }
 
-      const filtered = q
-        ? query.data.filter((g) =>
-            String(g.name ?? g.title ?? "").toLowerCase().includes(q)
-          )
-        : query.data;
+      const mappedAll = query.data.map((g, idx) =>
+        mapGameRow(g, idx, origin, cfg.gamesUrl, userMap)
+      );
 
-      const mapped = filtered.map((g, idx) => mapGameRow(g, idx, origin));
+      const filtered = q
+        ? mappedAll.filter(
+            (g) =>
+              g.Name.toLowerCase().includes(q) ||
+              g.description.toLowerCase().includes(q) ||
+              g.CreatorName.toLowerCase().includes(q)
+          )
+        : mappedAll;
 
       if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
-        return jsonResponse(mapped, 200, routeHdr, request);
+        return jsonResponse(filtered, 200, routeHdr, request);
       }
 
       if (
@@ -819,11 +958,11 @@ export default {
         lowerPath === "/games/list-data" ||
         !prefersJson(request, url)
       ) {
-        return htmlResponse(renderGamesHtml(mapped, q, origin), 200, routeHdr, request);
+        return htmlResponse(renderGamesHtml(filtered, q, origin), 200, routeHdr, request);
       }
 
       return jsonResponse(
-        { previousPageCursor: null, nextPageCursor: null, data: mapped, Games: mapped },
+        { previousPageCursor: null, nextPageCursor: null, data: filtered, Games: filtered },
         200,
         routeHdr,
         request
@@ -850,12 +989,14 @@ export default {
       return textResponse("OK", 200, routeHdr, request);
     }
 
-    if (
-      lowerPath === "/game/placelauncher.ashx" ||
-      lowerPath === "/game/join.ashx"
-    ) {
+    if (lowerPath === "/game/placelauncher.ashx" || lowerPath === "/game/join.ashx") {
       if (!prefersJson(request, url)) {
-        return htmlResponse(renderStatusHtml("Joining Disabled", "Joining is disabled for now."), 200, routeHdr, request);
+        return htmlResponse(
+          renderStatusHtml("Joining Disabled", "Joining is disabled for now."),
+          200,
+          routeHdr,
+          request
+        );
       }
       return jsonResponse(
         {
@@ -875,10 +1016,7 @@ export default {
       return Response.redirect(DEFAULT_THUMB, 302);
     }
 
-    if (
-      lowerPath === "/asset-thumbnail/json" ||
-      lowerPath === "/avatar-thumbnail/json"
-    ) {
+    if (lowerPath === "/asset-thumbnail/json" || lowerPath === "/avatar-thumbnail/json") {
       return jsonResponse({ Url: DEFAULT_THUMB, Final: true }, 200, routeHdr, request);
     }
 
