@@ -71,12 +71,13 @@ function escapeHtml(v) {
     .replace(/"/g, "&quot;");
 }
 
-function wantsHtml(request, url) {
-  if (url.searchParams.get("format") === "json") return false;
-  if (url.searchParams.get("format") === "html") return true;
+function prefersJson(request, url) {
+  if (url.searchParams.get("format") === "html") return false;
+  if (url.searchParams.get("format") === "json") return true;
   const accept = (request.headers.get("accept") || "").toLowerCase();
-  const mode = (request.headers.get("sec-fetch-mode") || "").toLowerCase();
-  return accept.includes("text/html") || mode === "navigate";
+  const xrw = (request.headers.get("x-requested-with") || "").toLowerCase();
+  if (accept.includes("application/json") || xrw.includes("xmlhttprequest")) return true;
+  return false;
 }
 
 function base64UrlEncode(bytes) {
@@ -223,6 +224,69 @@ async function supabaseInsert(baseUrl, apiKey, table, row) {
   return { ok: res.ok, status: res.status, data };
 }
 
+async function fetchGamesWithFallback(cfg, limit = 50) {
+  const targets = [
+    { url: cfg.gamesUrl, key: cfg.gamesKey },
+    { url: cfg.accountsUrl, key: cfg.accountsKey },
+    { url: _d(_u), key: _d(_k) },
+  ];
+  const seen = new Set();
+  let last = { ok: false, status: 502, data: null };
+  for (const t of targets) {
+    if (!t.url || !t.key) continue;
+    const sig = `${t.url}|${t.key}`;
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    const res = await supabaseFetch(t.url, t.key, `games?select=*&limit=${limit}`);
+    last = res;
+    if (res.ok && Array.isArray(res.data)) return res;
+  }
+  return last;
+}
+
+async function findGameRowWithFallback(cfg, id) {
+  const trimmed = String(id ?? "").trim();
+  const isNum = /^\d+$/.test(trimmed);
+  const targets = [
+    { url: cfg.gamesUrl, key: cfg.gamesKey },
+    { url: cfg.accountsUrl, key: cfg.accountsKey },
+    { url: _d(_u), key: _d(_k) },
+  ];
+  const seen = new Set();
+  let last = { ok: false, status: 404, data: null, row: null };
+
+  for (const t of targets) {
+    if (!t.url || !t.key) continue;
+    const sig = `${t.url}|${t.key}`;
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+
+    const filter = isNum
+      ? `or=(id.eq.${encodeURIComponent(trimmed)},place_id.eq.${encodeURIComponent(trimmed)})`
+      : `id.eq.${encodeURIComponent(trimmed)}`;
+
+    let res = await supabaseFetch(t.url, t.key, `games?${filter}&select=*&limit=1`);
+    if (res.ok && Array.isArray(res.data) && res.data[0]) {
+      return { ...res, row: res.data[0] };
+    }
+
+    const all = await supabaseFetch(t.url, t.key, `games?select=*&limit=100`);
+    if (all.ok && Array.isArray(all.data)) {
+      const hit = all.data.find((g, i) =>
+        [g.id, g.place_id, g.universe_id, String(i + 1)]
+          .filter((v) => v !== undefined && v !== null)
+          .map((v) => String(v))
+          .includes(trimmed)
+      );
+      if (hit) return { ...all, row: hit };
+      last = { ...all, row: null };
+    } else {
+      last = { ...res, row: null };
+    }
+  }
+  return last;
+}
+
 function buildCookieHeader(token) {
   return `.ROBLOSECURITY=${encodeURIComponent(token)}; Path=/; SameSite=Lax; Max-Age=604800`;
 }
@@ -272,8 +336,8 @@ function renderGamesHtml(games, q, origin) {
 <style>
   body { margin:0; font-family:Arial,sans-serif; background:#e6e9ef; color:#1c222b; }
   header { background:#1f3a60; color:#fff; padding:10px 12px; display:flex; gap:8px; }
-  input { flex:1; padding:8px; border:1px solid #9aa7b8; }
-  button { padding:8px 12px; background:#2b6cb0; color:#fff; border:0; }
+  input { flex:1; padding:8px; border:1px solid #9aa7b8; border-radius:0; }
+  button { padding:8px 12px; background:#2b6cb0; color:#fff; border:0; border-radius:0; }
   .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:10px; }
   .card { display:block; text-decoration:none; color:inherit; background:#fff; border:1px solid #c6cfd9; padding:6px; }
   .card img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#cfd6df; }
@@ -289,6 +353,24 @@ function renderGamesHtml(games, q, origin) {
     </form>
   </header>
   <div class="grid">${cards || "<p style='padding:12px'>No games found.</p>"}</div>
+</body>
+</html>`;
+}
+
+function renderStatusHtml(title, message, backHref = "/games") {
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${escapeHtml(title)}</title>
+</head>
+<body style="font-family:Arial,sans-serif;margin:0;padding:16px;background:#e6e9ef;color:#1c222b">
+  <div style="background:#fff;border:1px solid #c6cfd9;padding:14px">
+    <h2 style="margin:0 0 8px">${escapeHtml(title)}</h2>
+    <p style="margin:0 0 12px">${escapeHtml(message)}</p>
+    <a href="${escapeHtml(backHref)}">Back</a>
+  </div>
 </body>
 </html>`;
 }
@@ -651,15 +733,19 @@ export default {
 
     const gameMatch = lowerPath.match(/^\/games\/([^/]+)$/);
     if (method === "GET" && gameMatch) {
-      const id = decodeURIComponent(gameMatch[1]);
-      const query = await supabaseFetch(
-        cfg.gamesUrl,
-        cfg.gamesKey,
-        `games?or=(id.eq.${encodeURIComponent(id)},place_id.eq.${encodeURIComponent(id)})&select=*&limit=1`
-      );
-      const row = query.ok && Array.isArray(query.data) ? query.data[0] : null;
-      if (!row) return htmlResponse("<h1>Game not found</h1>", 404, routeHdr, request);
-      const g = mapGameRow(row, 0, origin);
+      const id = decodeURIComponent(gameMatch[1]).trim();
+      const lookup = await findGameRowWithFallback(cfg, id);
+      if (!lookup.row) {
+        const detail =
+          lookup.data?.message || lookup.data?.hint || `Supabase status ${lookup.status}`;
+        return htmlResponse(
+          renderStatusHtml("Game not found", `${id} — ${detail}`),
+          lookup.status === 400 ? 400 : 404,
+          routeHdr,
+          request
+        );
+      }
+      const g = mapGameRow(lookup.row, 0, origin);
       return htmlResponse(
         `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${escapeHtml(g.Name)}</title></head><body style="font-family:Arial,sans-serif;margin:0;padding:12px;background:#e6e9ef"><div style="background:#fff;border:1px solid #c6cfd9;padding:12px"><img src="${escapeHtml(g.ImageUrl)}" style="width:100%;max-height:220px;object-fit:cover"/><h2 style="margin:10px 0 4px">${escapeHtml(g.Name)}</h2><div style="color:#526071">by ${escapeHtml(g.CreatorName)} · ${g.PlayerCount} playing</div><p>${escapeHtml(g.description)}</p><p style="padding:8px;background:#f1f5f9;border:1px solid #cbd5e1">Joining is disabled for now.</p><a href="/games">Back to games</a></div></body></html>`,
         200,
@@ -692,16 +778,23 @@ export default {
         .trim()
         .toLowerCase();
 
-      const query = await supabaseFetch(cfg.gamesUrl, cfg.gamesKey, `games?select=*&limit=${limit}`);
+      const query = await fetchGamesWithFallback(cfg, limit);
       if (!query.ok || !Array.isArray(query.data)) {
+        const detail =
+          query.data?.message || query.data?.hint || `Supabase status ${query.status || 502}`;
         if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
           return jsonResponse([], query.status || 502, routeHdr, request);
         }
-        if (wantsHtml(request, url)) {
-          return htmlResponse("<h1>Failed to load games</h1>", query.status || 502, routeHdr, request);
+        if (lowerPath === "/search/games" || lowerPath === "/games" || !prefersJson(request, url)) {
+          return htmlResponse(
+            renderStatusHtml("Games unavailable", detail),
+            query.status || 502,
+            routeHdr,
+            request
+          );
         }
         return jsonResponse(
-          { data: [], error: "Failed to load games from Supabase.", status: query.status },
+          { data: [], error: detail, status: query.status },
           query.status || 502,
           routeHdr,
           request
@@ -716,16 +809,17 @@ export default {
 
       const mapped = filtered.map((g, idx) => mapGameRow(g, idx, origin));
 
-      if (
-        wantsHtml(request, url) &&
-        lowerPath !== "/games/list-json" &&
-        lowerPath !== "/mobileapi/games/list"
-      ) {
-        return htmlResponse(renderGamesHtml(mapped, q, origin), 200, routeHdr, request);
-      }
-
       if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
         return jsonResponse(mapped, 200, routeHdr, request);
+      }
+
+      if (
+        lowerPath === "/search/games" ||
+        lowerPath === "/games" ||
+        lowerPath === "/games/list-data" ||
+        !prefersJson(request, url)
+      ) {
+        return htmlResponse(renderGamesHtml(mapped, q, origin), 200, routeHdr, request);
       }
 
       return jsonResponse(
@@ -760,6 +854,9 @@ export default {
       lowerPath === "/game/placelauncher.ashx" ||
       lowerPath === "/game/join.ashx"
     ) {
+      if (!prefersJson(request, url)) {
+        return htmlResponse(renderStatusHtml("Joining Disabled", "Joining is disabled for now."), 200, routeHdr, request);
+      }
       return jsonResponse(
         {
           jobId: null,
@@ -802,6 +899,10 @@ export default {
 
     if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
       return env.ASSETS.fetch(request);
+    }
+
+    if (!prefersJson(request, url)) {
+      return htmlResponse(renderStatusHtml("Not Found", `No route for ${path}`), 404, routeHdr, request);
     }
 
     return jsonResponse({ ok: false, error: "Not found", route: path }, 404, routeHdr, request);
