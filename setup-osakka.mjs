@@ -51,6 +51,34 @@ function textResponse(body, status = 200, extraHeaders = {}, request = null) {
   });
 }
 
+function htmlResponse(html, status = 200, extraHeaders = {}, request = null) {
+  return new Response(html, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...(request ? corsHeaders(request) : { "X-CSRF-TOKEN": CSRF_TOKEN }),
+      ...extraHeaders,
+    },
+  });
+}
+
+function escapeHtml(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function wantsHtml(request, url) {
+  if (url.searchParams.get("format") === "json") return false;
+  if (url.searchParams.get("format") === "html") return true;
+  const accept = (request.headers.get("accept") || "").toLowerCase();
+  const mode = (request.headers.get("sec-fetch-mode") || "").toLowerCase();
+  return accept.includes("text/html") || mode === "navigate";
+}
+
 function base64UrlEncode(bytes) {
   let bin = "";
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -138,7 +166,12 @@ function extractToken(request, url) {
   if (headerToken) return headerToken.trim();
   const cookieToken = getCookie(request, ".ROBLOSECURITY");
   if (cookieToken) return cookieToken.trim();
-  return (url.searchParams.get("token") || url.searchParams.get("suggest") || "").trim();
+  return (
+    url.searchParams.get("token") ||
+    url.searchParams.get("suggest") ||
+    url.searchParams.get("ticket") ||
+    ""
+  ).trim();
 }
 
 async function readCredentials(request) {
@@ -218,6 +251,48 @@ function mapGameRow(g, idx, origin) {
   };
 }
 
+function renderGamesHtml(games, q, origin) {
+  const cards = games
+    .map(
+      (g) => `
+      <a class="card" href="${origin}/games/${encodeURIComponent(g.PlaceID)}">
+        <img src="${escapeHtml(g.ImageUrl)}" alt="${escapeHtml(g.Name)}" />
+        <div class="title">${escapeHtml(g.Name)}</div>
+        <div class="meta">by ${escapeHtml(g.CreatorName)} · ${g.PlayerCount} playing</div>
+      </a>`
+    )
+    .join("");
+
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Games</title>
+<style>
+  body { margin:0; font-family:Arial,sans-serif; background:#e6e9ef; color:#1c222b; }
+  header { background:#1f3a60; color:#fff; padding:10px 12px; display:flex; gap:8px; }
+  input { flex:1; padding:8px; border:1px solid #9aa7b8; }
+  button { padding:8px 12px; background:#2b6cb0; color:#fff; border:0; }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:10px; }
+  .card { display:block; text-decoration:none; color:inherit; background:#fff; border:1px solid #c6cfd9; padding:6px; }
+  .card img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; background:#cfd6df; }
+  .title { font-weight:700; font-size:14px; margin-top:6px; }
+  .meta { font-size:12px; color:#526071; margin-top:2px; }
+</style>
+</head>
+<body>
+  <header>
+    <form method="get" action="/search/games" style="display:flex;gap:8px;width:100%">
+      <input name="q" value="${escapeHtml(q)}" placeholder="Search games..." />
+      <button type="submit">Search</button>
+    </form>
+  </header>
+  <div class="grid">${cards || "<p style='padding:12px'>No games found.</p>"}</div>
+</body>
+</html>`;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -262,6 +337,10 @@ export default {
       );
     }
 
+    if (lowerPath === "/mobileapi/check-app-version") {
+      return jsonResponse({ UpgradeAction: "None" }, 200, routeHdr, request);
+    }
+
     if (
       method === "POST" &&
       (lowerPath === "/v2/signup" ||
@@ -301,7 +380,12 @@ export default {
       const insertRow = { username, password, robux: 0 };
       if (email) insertRow.email = email;
 
-      const created = await supabaseInsert(cfg.accountsUrl, cfg.accountsKey, "accounts", insertRow);
+      let created = await supabaseInsert(cfg.accountsUrl, cfg.accountsKey, "accounts", insertRow);
+      if (!created.ok && email) {
+        delete insertRow.email;
+        created = await supabaseInsert(cfg.accountsUrl, cfg.accountsKey, "accounts", insertRow);
+      }
+
       if (!created.ok || !Array.isArray(created.data) || !created.data[0]) {
         return jsonResponse(
           { ok: false, Status: "Error", message: "Could not create account.", detail: created.data },
@@ -331,28 +415,25 @@ export default {
       };
       const extra = { ...routeHdr, "Set-Cookie": buildCookieHeader(signedToken) };
 
-      if (lowerPath === "/mobileapi/signup") {
-        return jsonResponse(
-          {
-            Status: "OK",
-            UserInfo: {
-              UserID: account.id,
-              UserName: account.username,
-              RobuxBalance: account.robux ?? 0,
-              TicketsBalance: 0,
-              IsAnyBuildersClubMember: false,
-              ThumbnailUrl: DEFAULT_THUMB,
-            },
-            token: signedToken,
-            user: userObj,
+      return jsonResponse(
+        {
+          ok: true,
+          Status: "OK",
+          UserInfo: {
+            UserID: account.id,
+            UserName: account.username,
+            RobuxBalance: account.robux ?? 0,
+            TicketsBalance: 0,
+            IsAnyBuildersClubMember: false,
+            ThumbnailUrl: DEFAULT_THUMB,
           },
-          200,
-          extra,
-          request
-        );
-      }
-
-      return jsonResponse({ ok: true, token: signedToken, user: userObj }, 200, extra, request);
+          token: signedToken,
+          user: userObj,
+        },
+        200,
+        extra,
+        request
+      );
     }
 
     if (
@@ -381,11 +462,20 @@ export default {
         ? `email=eq.${encodeURIComponent(identifier)}`
         : `username=eq.${encodeURIComponent(identifier)}`;
 
-      const query = await supabaseFetch(
+      let query = await supabaseFetch(
         cfg.accountsUrl,
         cfg.accountsKey,
         `accounts?${filter}&select=*&limit=1`
       );
+      if (!query.ok && identifier.includes("@")) {
+        const localPart = identifier.split("@")[0];
+        query = await supabaseFetch(
+          cfg.accountsUrl,
+          cfg.accountsKey,
+          `accounts?username=eq.${encodeURIComponent(localPart)}&select=*&limit=1`
+        );
+      }
+
       const account = query.ok && Array.isArray(query.data) ? query.data[0] : null;
       if (!account || account.password !== password) {
         return jsonResponse(
@@ -415,29 +505,22 @@ export default {
       };
       const extra = { ...routeHdr, "Set-Cookie": buildCookieHeader(signedToken) };
 
-      if (lowerPath === "/mobileapi/login") {
-        return jsonResponse(
-          {
-            Status: "OK",
-            UserInfo: {
-              UserID: account.id,
-              UserName: account.username,
-              RobuxBalance: account.robux ?? 0,
-              TicketsBalance: 0,
-              IsAnyBuildersClubMember: false,
-              ThumbnailUrl: DEFAULT_THUMB,
-            },
-            token: signedToken,
-            user: userObj,
-          },
-          200,
-          extra,
-          request
-        );
-      }
-
       return jsonResponse(
-        { ok: true, token: signedToken, user: userObj, isTwoStepVerificationEnabled: false },
+        {
+          ok: true,
+          Status: "OK",
+          UserInfo: {
+            UserID: account.id,
+            UserName: account.username,
+            RobuxBalance: account.robux ?? 0,
+            TicketsBalance: 0,
+            IsAnyBuildersClubMember: false,
+            ThumbnailUrl: DEFAULT_THUMB,
+          },
+          token: signedToken,
+          user: userObj,
+          isTwoStepVerificationEnabled: false,
+        },
         200,
         extra,
         request
@@ -445,7 +528,7 @@ export default {
     }
 
     if (lowerPath === "/login/negotiate.ashx") {
-      if (!session) {
+      if (!session && !token) {
         return textResponse("Invalid or missing authentication ticket.", 403, routeHdr, request);
       }
       return textResponse(
@@ -456,11 +539,16 @@ export default {
       );
     }
 
+    if (lowerPath === "/game/getauthticket") {
+      return textResponse(token || "osakka-guest-ticket", 200, routeHdr, request);
+    }
+
     if (
       method === "GET" &&
       (lowerPath === "/v1/users/authenticated" ||
         lowerPath === "/mobileapi/userinfo" ||
-        lowerPath === "/my/account/json")
+        lowerPath === "/my/account/json" ||
+        lowerPath === "/users/account-info")
     ) {
       let activeUser = session
         ? {
@@ -498,7 +586,13 @@ export default {
       }
 
       if (!activeUser) {
-        return jsonResponse({ authenticated: false, user: null }, 401, routeHdr, request);
+        activeUser = {
+          id: 0,
+          username: "Guest",
+          name: "Guest",
+          displayName: "Guest",
+          robux: 0,
+        };
       }
 
       if (lowerPath === "/mobileapi/userinfo") {
@@ -531,11 +625,47 @@ export default {
         );
       }
 
-      return jsonResponse({ authenticated: true, user: activeUser }, 200, routeHdr, request);
+      if (lowerPath === "/users/account-info") {
+        return jsonResponse(
+          {
+            UserId: activeUser.id,
+            Username: activeUser.username,
+            DisplayName: activeUser.username,
+            HasValidEmail: true,
+            RobuxBalance: activeUser.robux ?? 0,
+            TicketsBalance: 0,
+            IsBCMember: false,
+          },
+          200,
+          routeHdr,
+          request
+        );
+      }
+
+      return jsonResponse({ authenticated: session !== null, user: activeUser }, 200, routeHdr, request);
     }
 
     if (method === "GET" && lowerPath === "/currency/balance") {
       return jsonResponse({ robux: session?.robux ?? 0, tickets: 0 }, 200, routeHdr, request);
+    }
+
+    const gameMatch = lowerPath.match(/^\/games\/([^/]+)$/);
+    if (method === "GET" && gameMatch) {
+      const id = decodeURIComponent(gameMatch[1]);
+      const query = await supabaseFetch(
+        cfg.gamesUrl,
+        cfg.gamesKey,
+        `games?or=(id.eq.${encodeURIComponent(id)},place_id.eq.${encodeURIComponent(id)})&select=*&limit=1`
+      );
+      const row = query.ok && Array.isArray(query.data) ? query.data[0] : null;
+      if (!row) return htmlResponse("<h1>Game not found</h1>", 404, routeHdr, request);
+      const g = mapGameRow(row, 0, origin);
+      return htmlResponse(
+        `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${escapeHtml(g.Name)}</title></head><body style="font-family:Arial,sans-serif;margin:0;padding:12px;background:#e6e9ef"><div style="background:#fff;border:1px solid #c6cfd9;padding:12px"><img src="${escapeHtml(g.ImageUrl)}" style="width:100%;max-height:220px;object-fit:cover"/><h2 style="margin:10px 0 4px">${escapeHtml(g.Name)}</h2><div style="color:#526071">by ${escapeHtml(g.CreatorName)} · ${g.PlayerCount} playing</div><p>${escapeHtml(g.description)}</p><p style="padding:8px;background:#f1f5f9;border:1px solid #cbd5e1">Joining is disabled for now.</p><a href="/games">Back to games</a></div></body></html>`,
+        200,
+        routeHdr,
+        request
+      );
     }
 
     if (
@@ -567,6 +697,9 @@ export default {
         if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
           return jsonResponse([], query.status || 502, routeHdr, request);
         }
+        if (wantsHtml(request, url)) {
+          return htmlResponse("<h1>Failed to load games</h1>", query.status || 502, routeHdr, request);
+        }
         return jsonResponse(
           { data: [], error: "Failed to load games from Supabase.", status: query.status },
           query.status || 502,
@@ -583,6 +716,14 @@ export default {
 
       const mapped = filtered.map((g, idx) => mapGameRow(g, idx, origin));
 
+      if (
+        wantsHtml(request, url) &&
+        lowerPath !== "/games/list-json" &&
+        lowerPath !== "/mobileapi/games/list"
+      ) {
+        return htmlResponse(renderGamesHtml(mapped, q, origin), 200, routeHdr, request);
+      }
+
       if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
         return jsonResponse(mapped, 200, routeHdr, request);
       }
@@ -593,6 +734,26 @@ export default {
         routeHdr,
         request
       );
+    }
+
+    if (lowerPath === "/games/votes") {
+      return jsonResponse({ upVotes: 0, downVotes: 0, canVote: false }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/universes/get-aliases") {
+      return jsonResponse({ data: [] }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/reference/promokind") {
+      return jsonResponse({ promoKind: null }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/notifications/signalr/negotiate") {
+      return jsonResponse({ Url: "", ConnectionToken: "" }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/game/clientpresence.ashx") {
+      return textResponse("OK", 200, routeHdr, request);
     }
 
     if (
