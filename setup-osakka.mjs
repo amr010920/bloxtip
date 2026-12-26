@@ -236,6 +236,21 @@ async function supabaseInsert(baseUrl, apiKey, table, row) {
   return { ok: res.ok, status: res.status, data };
 }
 
+async function supabasePatch(baseUrl, apiKey, table, filter, patchObj) {
+  const res = await fetch(`${baseUrl}/rest/v1/${table}?${filter}`, {
+    method: "PATCH",
+    headers: {
+      apikey: apiKey,
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify(patchObj),
+  });
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
+
 function resolveThumb(raw, baseUrl) {
   if (!raw) return DEFAULT_THUMB;
   const s = String(raw).trim();
@@ -293,6 +308,26 @@ async function fetchUserNameMap(cfg) {
     }
   }
   return map;
+}
+
+async function fetchAccountBalance(cfg, session) {
+  if (!session || !session.uid) {
+    return { robux: 0, tickets: 0, isBC: false };
+  }
+  const acc = await supabaseFetch(
+    cfg.accountsUrl,
+    cfg.accountsKey,
+    `accounts?id=eq.${encodeURIComponent(session.uid)}&select=id,username,robux&limit=1`
+  );
+  const row = acc.ok && Array.isArray(acc.data) ? acc.data[0] : null;
+  if (row) {
+    return {
+      robux: Number(row.robux ?? session.robux ?? 0),
+      tickets: 0,
+      isBC: false,
+    };
+  }
+  return { robux: Number(session.robux ?? 0), tickets: 0, isBC: false };
 }
 
 function buildCookieHeader(token) {
@@ -716,6 +751,19 @@ export default {
       );
     }
 
+    if (lowerPath === "/v2/logout" || lowerPath === "/v1/logout" || lowerPath === "/logout") {
+      return jsonResponse(
+        { ok: true, Status: "OK" },
+        200,
+        {
+          ...routeHdr,
+          "Set-Cookie":
+            ".ROBLOSECURITY=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax",
+        },
+        request
+      );
+    }
+
     if (lowerPath === "/login/negotiate.ashx") {
       if (!session && !token) {
         return textResponse("Invalid or missing authentication ticket.", 403, routeHdr, request);
@@ -784,14 +832,17 @@ export default {
         };
       }
 
+      const bal = await fetchAccountBalance(cfg, session);
+      activeUser.robux = bal.robux;
+
       if (lowerPath === "/mobileapi/userinfo") {
         return jsonResponse(
           {
             UserID: activeUser.id,
             UserName: activeUser.username,
-            RobuxBalance: activeUser.robux ?? 0,
-            TicketsBalance: 0,
-            IsAnyBuildersClubMember: false,
+            RobuxBalance: bal.robux,
+            TicketsBalance: bal.tickets,
+            IsAnyBuildersClubMember: bal.isBC,
             ThumbnailUrl: DEFAULT_THUMB,
           },
           200,
@@ -821,9 +872,9 @@ export default {
             Username: activeUser.username,
             DisplayName: activeUser.username,
             HasValidEmail: true,
-            RobuxBalance: activeUser.robux ?? 0,
-            TicketsBalance: 0,
-            IsBCMember: false,
+            RobuxBalance: bal.robux,
+            TicketsBalance: bal.tickets,
+            IsBCMember: bal.isBC,
           },
           200,
           routeHdr,
@@ -834,8 +885,84 @@ export default {
       return jsonResponse({ authenticated: session !== null, user: activeUser }, 200, routeHdr, request);
     }
 
-    if (method === "GET" && lowerPath === "/currency/balance") {
-      return jsonResponse({ robux: session?.robux ?? 0, tickets: 0 }, 200, routeHdr, request);
+    const userByIdMatch = lowerPath.match(/^\/v1\/users\/(\d+)$/);
+    if (method === "GET" && userByIdMatch) {
+      const uid = userByIdMatch[1];
+      const q = await supabaseFetch(
+        cfg.accountsUrl,
+        cfg.accountsKey,
+        `accounts?id=eq.${encodeURIComponent(uid)}&select=id,username,robux&limit=1`
+      );
+      const row = q.ok && Array.isArray(q.data) ? q.data[0] : null;
+      if (!row) return jsonResponse({ errors: [{ code: 1, message: "User not found." }] }, 404, routeHdr, request);
+      return jsonResponse(
+        {
+          id: row.id,
+          name: row.username,
+          displayName: row.username,
+          description: "",
+          isBanned: false,
+        },
+        200,
+        routeHdr,
+        request
+      );
+    }
+
+    const currencyMatch = lowerPath.match(/^\/v1\/users\/(\d+)\/currency$/);
+    if (method === "GET" && currencyMatch) {
+      const uid = currencyMatch[1];
+      const q = await supabaseFetch(
+        cfg.accountsUrl,
+        cfg.accountsKey,
+        `accounts?id=eq.${encodeURIComponent(uid)}&select=robux&limit=1`
+      );
+      const row = q.ok && Array.isArray(q.data) ? q.data[0] : null;
+      return jsonResponse({ robux: Number(row?.robux ?? 0) }, 200, routeHdr, request);
+    }
+
+    if (
+      method === "GET" &&
+      (lowerPath === "/currency/balance" ||
+        lowerPath === "/my/balance" ||
+        lowerPath === "/v1/my/balance")
+    ) {
+      const bal = await fetchAccountBalance(cfg, session);
+      return jsonResponse(
+        {
+          robux: bal.robux,
+          tickets: bal.tickets,
+          Robux: bal.robux,
+          Tickets: bal.tickets,
+        },
+        200,
+        routeHdr,
+        request
+      );
+    }
+
+    if (method === "POST" && lowerPath === "/currency/grant") {
+      if (!session || !session.uid) {
+        return jsonResponse({ ok: false, error: "Not authenticated." }, 401, routeHdr, request);
+      }
+      const body = await readCredentials(request);
+      const amount = Number(body.amount ?? 0);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) {
+        return jsonResponse({ ok: false, error: "Invalid amount." }, 400, routeHdr, request);
+      }
+      const bal = await fetchAccountBalance(cfg, session);
+      const nextRobux = bal.robux + Math.floor(amount);
+      const patched = await supabasePatch(
+        cfg.accountsUrl,
+        cfg.accountsKey,
+        "accounts",
+        `id=eq.${encodeURIComponent(session.uid)}`,
+        { robux: nextRobux }
+      );
+      if (!patched.ok) {
+        return jsonResponse({ ok: false, error: "Failed to update balance." }, 502, routeHdr, request);
+      }
+      return jsonResponse({ ok: true, robux: nextRobux }, 200, routeHdr, request);
     }
 
     const gameViewMatch = lowerPath.match(/^\/games\/([^/]+)(?:\/([^/]+))?$/);
@@ -869,11 +996,6 @@ export default {
       }
       if (!found) {
         return htmlResponse(renderStatusHtml("Game not found", `No game for ${id}`), 404, routeHdr, request);
-      }
-
-      const expectedPath = `/games/${encodeURIComponent(found.PlaceID)}/${encodeURIComponent(found.slug)}`;
-      if (path !== expectedPath && !prefersJson(request, url)) {
-        return Response.redirect(`${origin}${expectedPath}`, 302);
       }
 
       if (prefersJson(request, url)) {
@@ -969,8 +1091,21 @@ export default {
       );
     }
 
-    if (lowerPath === "/games/votes") {
+    if (lowerPath === "/games/votes" || lowerPath === "/v1/games/votes") {
       return jsonResponse({ upVotes: 0, downVotes: 0, canVote: false }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/v1/games/multiget-place-details") {
+      const placeIds = url.searchParams.getAll("placeIds");
+      const [gamesRes, userMap] = await Promise.all([
+        fetchPublicGames(cfg, 100),
+        fetchUserNameMap(cfg),
+      ]);
+      const rows = Array.isArray(gamesRes.data) ? gamesRes.data : [];
+      const mapped = rows
+        .map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
+        .filter((g) => !placeIds.length || placeIds.includes(String(g.PlaceID)));
+      return jsonResponse(mapped, 200, routeHdr, request);
     }
 
     if (lowerPath === "/universes/get-aliases") {
@@ -1018,6 +1153,25 @@ export default {
 
     if (lowerPath === "/asset-thumbnail/json" || lowerPath === "/avatar-thumbnail/json") {
       return jsonResponse({ Url: DEFAULT_THUMB, Final: true }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/v1/assets" || lowerPath === "/v1/thumbnails/assets") {
+      const assetIds = (url.searchParams.get("assetIds") || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return jsonResponse(
+        {
+          data: assetIds.map((id) => ({
+            targetId: Number(id) || id,
+            state: "Completed",
+            imageUrl: DEFAULT_THUMB,
+          })),
+        },
+        200,
+        routeHdr,
+        request
+      );
     }
 
     if (
