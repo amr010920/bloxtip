@@ -1,10 +1,9 @@
-// 2016 mobile client
 const _d = (a) => new TextDecoder().decode(Uint8Array.from(a));
 
 const _u = [
   104, 116, 116, 112, 115, 58, 47, 47, 104, 100, 112, 120, 106, 101, 115, 102,
   101, 97, 119, 110, 110, 116, 106, 122, 116, 116, 119, 106, 46, 115, 117, 112,
-  97, 98, 97, 115, 101, 46, 99, 111
+  97, 98, 97, 115, 101, 46, 99, 111, 109
 ];
 
 const _k = [
@@ -207,7 +206,19 @@ function getConfig(env) {
   const gamesUrl = (env.SUPABASE_GAMES_URL || accountsUrl).replace(/\/+$/g, "");
   const gamesKey = env.SUPABASE_GAMES_KEY || accountsKey;
   const secret = env.SESSION_SECRET || accountsKey;
-  return { accountsUrl, accountsKey, gamesUrl, gamesKey, secret, hiddenUrl, hiddenKey };
+  const serverIp = env.GAME_SERVER_IP || "127.0.0.1";
+  const serverPort = Number(env.GAME_SERVER_PORT || 53640);
+  return {
+    accountsUrl,
+    accountsKey,
+    gamesUrl,
+    gamesKey,
+    secret,
+    hiddenUrl,
+    hiddenKey,
+    serverIp,
+    serverPort,
+  };
 }
 
 async function supabaseFetch(baseUrl, apiKey, pathAndQuery) {
@@ -299,13 +310,12 @@ async function fetchPublicGames(cfg, limit = 50) {
 
 async function fetchUserNameMap(cfg) {
   const map = new Map();
-  const res = await supabaseFetch(cfg.accountsUrl, cfg.accountsKey, "users?select=*&limit=200");
+  const res = await supabaseFetch(cfg.accountsUrl, cfg.accountsKey, "accounts?select=id,username&limit=200");
   if (res.ok && Array.isArray(res.data)) {
     for (const u of res.data) {
-      const label = u.username || u.name || u.display_name;
-      if (!label) continue;
-      if (u.id !== undefined && u.id !== null) map.set(String(u.id), String(label));
-      if (u.username) map.set(String(u.username), String(label));
+      if (!u.username) continue;
+      if (u.id !== undefined && u.id !== null) map.set(String(u.id), String(u.username));
+      map.set(String(u.username), String(u.username));
     }
   }
   return map;
@@ -330,7 +340,7 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
   const placeId = g.place_id ?? g.id ?? idx + 1;
   const title = g.title ?? g.name ?? "Untitled Game";
   const slug = slugifyGameName(title);
-  const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "Novrex";
+  const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "osakka";
   const creatorName = (userMap && userMap.get(String(creatorKey))) || String(creatorKey);
   const thumb = resolveThumb(
     g.thumbnail_url ?? g.thumbnail ?? g.icon_url ?? g.game_thumbnail ?? DEFAULT_THUMB,
@@ -591,6 +601,10 @@ export default {
       return jsonResponse({ UpgradeAction: "None" }, 200, routeHdr, request);
     }
 
+    if (lowerPath === "/mobileapi/device-token" || lowerPath === "/v1/push-notifications/set-device-token") {
+      return jsonResponse({ success: true }, 200, routeHdr, request);
+    }
+
     if (
       method === "POST" &&
       (lowerPath === "/mobileapi/signup" ||
@@ -638,7 +652,7 @@ export default {
 
       if (!created.ok || !Array.isArray(created.data) || !created.data[0]) {
         return jsonResponse(
-          { ok: false, Status: "Error", message: "Could not create account.", detail: created.data },
+          { ok: false, Status: "Error", message: "Could not create account." },
           created.status || 500,
           routeHdr,
           request
@@ -736,14 +750,95 @@ export default {
     }
 
     if (lowerPath === "/login/negotiate.ashx") {
-      if (!session && !token) {
+      if (!session) {
         return textResponse("Invalid or missing authentication ticket.", 403, routeHdr, request);
       }
       return textResponse("OK", 200, { ...routeHdr, "Set-Cookie": buildCookieHeader(token) }, request);
     }
 
     if (lowerPath === "/game/getauthticket") {
-      return textResponse(token || "osakka-guest-ticket", 200, routeHdr, request);
+      return textResponse(session ? token : "osakka-guest-ticket", 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/game/visit.ashx" || lowerPath === "/game/presence.ashx") {
+      return jsonResponse({ status: "OK", userId: activeUser.id }, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/game/placelauncher.ashx") {
+      const placeId = url.searchParams.get("placeId") || "1";
+      const payload = {
+        jobId: `osakka-job-${placeId}`,
+        status: 2,
+        joinScriptUrl: `${origin}/game/join.ashx?placeId=${encodeURIComponent(placeId)}&userId=${encodeURIComponent(activeUser.id)}`,
+        authenticationUrl: `${origin}/login/negotiate.ashx`,
+        authenticationTicket: session ? token : "guest",
+        message: "Loading",
+      };
+      return jsonResponse(payload, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/game/join.ashx") {
+      const placeId = Number(url.searchParams.get("placeId") || 1);
+      const script = {
+        ClientPort: 0,
+        MachineAddress: cfg.serverIp,
+        ServerPort: cfg.serverPort,
+        PingUrl: "",
+        PingInterval: 20,
+        UserName: activeUser.username,
+        SeleniumMode: false,
+        UserId: activeUser.id,
+        SuperSafeChat: false,
+        CharacterAppearance: `${origin}/v1/avatar-fetch?userId=${encodeURIComponent(activeUser.id)}`,
+        ClientTicket: session ? token : "",
+        GameId: placeId,
+        PlaceId: placeId,
+        BaseUrl: `${origin}/`,
+        ChatStyle: "ClassicAndBubble",
+        AccountAge: 365,
+        MembershipType: "None",
+        IsRobloxPlace: false,
+      };
+      return jsonResponse(script, 200, routeHdr, request);
+    }
+
+    if (lowerPath === "/v1/avatar-fetch") {
+      return jsonResponse(
+        {
+          resolvedAvatarType: "R6",
+          equippedGear: [],
+          backpackGear: [],
+          assetIds: [],
+          bodyColors: {
+            headColorId: 24,
+            torsoColorId: 23,
+            rightArmColorId: 24,
+            leftArmColorId: 24,
+            rightLegColorId: 119,
+            leftLegColorId: 119,
+          },
+          scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 },
+        },
+        200,
+        routeHdr,
+        request
+      );
+    }
+
+    if (lowerPath === "/thumbs/avatar.ashx") {
+      return Response.redirect(DEFAULT_THUMB, 302);
+    }
+
+    if (lowerPath === "/asset") {
+      const assetId = url.searchParams.get("id") || "";
+      if (!assetId) return textResponse("Missing id", 400, routeHdr, request);
+      const objUrl = `${cfg.accountsUrl}/storage/v1/object/public/${STORAGE_BUCKET}/${encodeURIComponent(assetId)}`;
+      return Response.redirect(objUrl, 302);
+    }
+
+    const friendsMatch = lowerPath.match(/^\/v1\/users\/(\d+)\/friends$/);
+    if (method === "GET" && friendsMatch) {
+      return jsonResponse({ data: [] }, 200, routeHdr, request);
     }
 
     if (
@@ -836,6 +931,26 @@ export default {
       return jsonResponse({ ok: true, robux: nextRobux }, 200, routeHdr, request);
     }
 
+    if (
+      method === "GET" &&
+      (lowerPath === "/games" ||
+        lowerPath === "/games/list-json" ||
+        lowerPath === "/games/list-data" ||
+        lowerPath === "/search/games")
+    ) {
+      const q = (url.searchParams.get("q") || url.searchParams.get("keyword") || "").trim().toLowerCase();
+      const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
+      const rows = gamesRes.ok && Array.isArray(gamesRes.data) ? gamesRes.data : [];
+      const mapped = rows
+        .map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
+        .filter((g) => !q || g.Name.toLowerCase().includes(q) || g.CreatorName.toLowerCase().includes(q));
+
+      if (lowerPath === "/games/list-json" || lowerPath === "/games/list-data" || prefersJson(request, url)) {
+        return jsonResponse({ games: mapped, Games: mapped }, 200, routeHdr, request);
+      }
+      return htmlResponse(renderGamesHtml(mapped, q, activeUser), 200, routeHdr, request);
+    }
+
     const gameViewMatch = lowerPath.match(/^\/games\/([^/]+)(?:\/([^/]+))?$/);
     if (
       method === "GET" &&
@@ -847,121 +962,31 @@ export default {
 
       const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
       if (!gamesRes.ok || !Array.isArray(gamesRes.data)) {
-        const detail = gamesRes.data?.message || `Supabase status ${gamesRes.status || 502}`;
-        return htmlResponse(renderStatusHtml("Games unavailable", detail, activeUser), gamesRes.status || 502, routeHdr, request);
+        return htmlResponse(
+          renderStatusHtml("Unavailable", "Could not load games from Supabase.", activeUser),
+          502,
+          routeHdr,
+          request
+        );
       }
 
-      const mappedAll = gamesRes.data.map((g, idx) => mapGameRow(g, idx, origin, cfg.gamesUrl, userMap));
-      let found = mappedAll.find((g) => String(g.PlaceID) === id || String(g.id) === id);
-      if (!found && slugParam) found = mappedAll.find((g) => g.slug === slugParam.toLowerCase());
+      const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap));
+      const found =
+        mapped.find((g) => String(g.placeId) === id || String(g.id) === id || g.slug === id) ||
+        (slugParam ? mapped.find((g) => g.slug === slugParam) : null);
+
       if (!found) {
-        return htmlResponse(renderStatusHtml("Game not found", `No game for ${id}`, activeUser), 404, routeHdr, request);
+        return htmlResponse(renderStatusHtml("Not Found", "Game not found.", activeUser), 404, routeHdr, request);
       }
 
-      if (prefersJson(request, url)) return jsonResponse(found, 200, routeHdr, request);
-      const others = mappedAll.filter((g) => String(g.PlaceID) !== String(found.PlaceID));
+      if (prefersJson(request, url)) {
+        return jsonResponse({ game: found }, 200, routeHdr, request);
+      }
+
+      const others = mapped.filter((g) => String(g.placeId) !== String(found.placeId));
       return htmlResponse(renderGameViewHtml(found, others, origin, activeUser), 200, routeHdr, request);
     }
 
-    if (
-      method === "GET" &&
-      (lowerPath === "/games" ||
-        lowerPath === "/search/games" ||
-        lowerPath === "/games/list-json" ||
-        lowerPath === "/mobileapi/games/list" ||
-        lowerPath === "/games/list-data" ||
-        lowerPath === "/v1/games")
-    ) {
-      const limit = Math.min(
-        Math.max(Number(url.searchParams.get("maxRows") || url.searchParams.get("limit") || 50), 1),
-        100
-      );
-      const q = (
-        url.searchParams.get("keyword") ||
-        url.searchParams.get("q") ||
-        url.searchParams.get("search") ||
-        ""
-      )
-        .trim()
-        .toLowerCase();
-
-      const [query, userMap] = await Promise.all([fetchPublicGames(cfg, limit), fetchUserNameMap(cfg)]);
-      if (!query.ok || !Array.isArray(query.data)) {
-        const detail = query.data?.message || `Supabase status ${query.status || 502}`;
-        if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
-          return jsonResponse([], query.status || 502, routeHdr, request);
-        }
-        return htmlResponse(renderStatusHtml("Games unavailable", detail, activeUser), query.status || 502, routeHdr, request);
-      }
-
-      const mappedAll = query.data.map((g, idx) => mapGameRow(g, idx, origin, cfg.gamesUrl, userMap));
-      const filtered = q
-        ? mappedAll.filter(
-            (g) =>
-              g.Name.toLowerCase().includes(q) ||
-              g.description.toLowerCase().includes(q) ||
-              g.CreatorName.toLowerCase().includes(q)
-          )
-        : mappedAll;
-
-      if (lowerPath === "/games/list-json" || lowerPath === "/mobileapi/games/list") {
-        return jsonResponse(filtered, 200, routeHdr, request);
-      }
-      if (lowerPath === "/games" || lowerPath === "/search/games" || lowerPath === "/games/list-data" || !prefersJson(request, url)) {
-        return htmlResponse(renderGamesHtml(filtered, q, activeUser), 200, routeHdr, request);
-      }
-      return jsonResponse({ previousPageCursor: null, nextPageCursor: null, data: filtered, Games: filtered }, 200, routeHdr, request);
-    }
-
-    if (lowerPath === "/games/votes" || lowerPath === "/v1/games/votes") {
-      return jsonResponse({ upVotes: 0, downVotes: 0, canVote: false }, 200, routeHdr, request);
-    }
-
-    if (lowerPath === "/game/clientpresence.ashx") {
-      return textResponse("OK", 200, routeHdr, request);
-    }
-
-    if (lowerPath === "/game/placelauncher.ashx" || lowerPath === "/game/join.ashx") {
-      if (!prefersJson(request, url)) {
-        return htmlResponse(renderStatusHtml("Joining Disabled", "Joining is disabled for now.", activeUser), 200, routeHdr, request);
-      }
-      return jsonResponse(
-        { jobId: null, status: 0, joinScriptUrl: null, authenticationUrl: null, message: "Joining is disabled for now." },
-        200,
-        routeHdr,
-        request
-      );
-    }
-
-    if (lowerPath === "/thumbs/avatar.ashx" || lowerPath === "/thumbs/asset.ashx") {
-      return Response.redirect(DEFAULT_THUMB, 302);
-    }
-
-    if (lowerPath === "/asset-thumbnail/json" || lowerPath === "/avatar-thumbnail/json") {
-      return jsonResponse({ Url: DEFAULT_THUMB, Final: true }, 200, routeHdr, request);
-    }
-
-    if (lowerPath === "/v1/assets" || lowerPath === "/v1/thumbnails/assets") {
-      const assetIds = (url.searchParams.get("assetIds") || "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      return jsonResponse(
-        { data: assetIds.map((id) => ({ targetId: Number(id) || id, state: "Completed", imageUrl: DEFAULT_THUMB })) },
-        200,
-        routeHdr,
-        request
-      );
-    }
-
-    if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
-      return env.ASSETS.fetch(request);
-    }
-
-    if (!prefersJson(request, url)) {
-      return htmlResponse(renderStatusHtml("Not Found", `No route for ${path}`, activeUser), 404, routeHdr, request);
-    }
-
-    return jsonResponse({ ok: false, error: "Not found", route: path }, 404, routeHdr, request);
+    return jsonResponse({ error: "Not found", path: lowerPath }, 404, routeHdr, request);
   },
 };
