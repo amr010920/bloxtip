@@ -303,11 +303,11 @@ async function fetchPublicGames(cfg, limit = 100) {
         const rows = res.data.filter(
           (g) => g && (g.is_public === true || g.is_public === undefined || g.is_public === null)
         );
-        return { ok: true, status: 200, data: rows.length ? rows : res.data };
+        return { ok: true, status: 200, data: rows.length ? rows : res.data, baseUrl: t.base };
       }
     }
   }
-  return { ok: false, status: 502, data: [] };
+  return { ok: false, status: 502, data: [], baseUrl: cfg.gamesUrl };
 }
 
 async function fetchUserNameMap(cfg) {
@@ -342,9 +342,16 @@ function buildCookieHeader(token) {
   return `.ROBLOSECURITY=${encodeURIComponent(token)}; Path=/; SameSite=Lax; Max-Age=604800`;
 }
 
+function formatDateLabel(raw) {
+  if (!raw) return "N/A";
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+}
+
 function mapGameRow(g, idx, origin, baseUrl, userMap) {
   const placeId = g.place_id ?? g.id ?? idx + 1;
-  const title = g.title ?? g.name ?? "crossroads";
+  const title = g.title ?? g.name ?? "Untitled Game";
   const slug = slugifyGameName(title);
   const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "osaka";
   const creatorName = (userMap && userMap.get(String(creatorKey))) || String(creatorKey);
@@ -355,7 +362,8 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
   const pathUrl = `/games/${encodeURIComponent(placeId)}/${encodeURIComponent(slug)}`;
 
   return {
-    id: placeId,
+    exists: true,
+    id: g.id ?? placeId,
     placeId,
     PlaceID: placeId,
     universeId: g.universe_id ?? placeId,
@@ -369,7 +377,11 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
     CreatorName: creatorName,
     playing: Number(g.playing ?? g.player_count ?? 0),
     PlayerCount: Number(g.playing ?? g.player_count ?? 0),
+    favorites: Number(g.favorites ?? g.favorite_count ?? 0),
     visits: Number(g.visits ?? 0),
+    maxPlayers: Number(g.max_players ?? g.maxPlayers ?? 12),
+    createdAt: formatDateLabel(g.created_at ?? g.createdAt),
+    updatedAt: formatDateLabel(g.updated_at ?? g.updatedAt),
     thumbnailUrl: thumb,
     ImageUrl: thumb,
     GameDetailUrl: `${origin}/game?id=${encodeURIComponent(placeId)}`,
@@ -379,15 +391,30 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
   };
 }
 
-function renderGamePageHtml(game, others, origin, activeUser) {
+function findGameByIdOrSlug(mapped, id, slugParam = "") {
+  const cleanId = String(id || "").trim();
+  const cleanSlug = String(slugParam || "").trim();
+  if (!cleanId && !cleanSlug) return null;
+
+  return (
+    mapped.find(
+      (g) =>
+        String(g.placeId) === cleanId ||
+        String(g.id) === cleanId ||
+        String(g.slug) === cleanId
+    ) ||
+    (cleanSlug ? mapped.find((g) => String(g.slug) === cleanSlug) : null) ||
+    null
+  );
+}
+
+function renderGamePageHtml(game, others, origin, activeUser, isFound = true) {
   const recItems = (others || []).slice(0, 6);
-  const recHtml = recItems.length
-    ? recItems
-        .map(
-          (item) => `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="${escapeHtml(item.url)}" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="${escapeHtml(item.ImageUrl)}" alt="${escapeHtml(item.Name)}"></div><div class="game-card-name game-name-title">${escapeHtml(item.Name)}</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">--</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">${escapeHtml(item.playing)}</span></div></a></div></li>`
-        )
-        .join("")
-    : `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="/game?id=5" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="https://vzkupnfktlyjmhjgzfli.supabase.co/storage/v1/object/public/develop-assets/1/games/thumbnails/1795779118122_j8bm7k.png" alt=""></div><div class="game-card-name game-name-title">oi random game</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">--</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">0</span></div></a></div></li>`;
+  const recHtml = recItems
+    .map(
+      (item) => `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="${escapeHtml(item.url)}" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="${escapeHtml(item.ImageUrl)}" alt="${escapeHtml(item.Name)}"></div><div class="game-card-name game-name-title">${escapeHtml(item.Name)}</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">--</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">${escapeHtml(item.playing)}</span></div></a></div></li>`
+    )
+    .join("");
 
   const authNav =
     activeUser && activeUser.id
@@ -395,16 +422,9 @@ function renderGamePageHtml(game, others, origin, activeUser) {
       : `<li class="signup-button-container"><a id="sign-up-button" class="rbx-navbar-signup nav-menu-title signup-button" href="/signup">Sign Up</a></li>`;
 
   const playHref = `${origin}/play?id=${encodeURIComponent(game.PlaceID)}`;
-  const bootPayload = JSON.stringify({
-    id: game.PlaceID,
-    name: game.Name,
-    creatorName: game.CreatorName,
-    description: game.description,
-    thumbnailUrl: game.ImageUrl,
-    playing: game.playing,
-    visits: game.visits,
-    playUrl: playHref,
-  }).replace(/</g, "\\u003c");
+  const statusBanner = isFound
+    ? ""
+    : `<div class="alert alert-warning" style="margin:12px 0;">This game ID was not found in Supabase.</div>`;
 
   return `<html><head data-machine-id="WEB1085">
 <title>${escapeHtml(game.Name)} - osaka</title>
@@ -580,7 +600,8 @@ function renderGamePageHtml(game, others, origin, activeUser) {
 
 <div class="container-main" id="container-main">
   <div class="content">
-    <div id="game-detail-page" class="row page-content inline-social" data-place-id="${escapeHtml(game.PlaceID)}">
+    ${statusBanner}
+    <div id="game-detail-page" class="row page-content inline-social" data-place-id="${escapeHtml(game.PlaceID)}" data-game-exists="${isFound ? "true" : "false"}">
       <div class="col-xs-12 section-content game-main-content remove-panel follow-button-enabled">
         <div class="game-thumb-container">
           <div id="carousel-game-details" class="carousel slide" data-ride="carousel" data-is-video-autoplayed-on-ready="true" data-is-mobile="false">
@@ -606,7 +627,7 @@ function renderGamePageHtml(game, others, origin, activeUser) {
             <div class="border-top border-bottom game-play-buttons" data-autoplay="false">
               <div class="game-play-button-container">
                 <div id="MultiplayerVisitButton" class="VisitButton VisitButtonPlayGLI" placeid="${escapeHtml(game.PlaceID)}" data-action="play" data-is-membership-level-ok="true" data-user-id="${escapeHtml(activeUser.id)}" data-universe-id="${escapeHtml(game.GameId)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;">
-                  <a class="btn-common-play-game-lg" href="${escapeHtml(playHref)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;"><span class="icon-play-game"></span>Play</a>
+                  <a class="btn-common-play-game-lg" href="${escapeHtml(playHref)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;"><span class="icon-play-game"></span></a>
                 </div>
               </div>
             </div>
@@ -668,11 +689,11 @@ function renderGamePageHtml(game, others, origin, activeUser) {
                 <pre class="text game-description linkify">${escapeHtml(game.description)}</pre>
                 <ul class="border-top border-bottom game-stats-container follow-button-enabled">
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Playing</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.playing)}</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Favorites</p><p class="text-lead font-caption-body wait-for-i18n-format-render">0</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Favorites</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.favorites)}</p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Visits</p><p id="game-visit-count" class="text-lead font-caption-body wait-for-i18n-format-render" title="${escapeHtml(game.visits)}">${escapeHtml(game.visits)}</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Created</p><p class="text-lead font-caption-body">11/25/2026</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Updated</p><p class="text-lead font-caption-body">11/25/2026</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Max Players</p><p class="text-lead font-caption-body wait-for-i18n-format-render">12</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Created</p><p class="text-lead font-caption-body">${escapeHtml(game.createdAt)}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Updated</p><p class="text-lead font-caption-body">${escapeHtml(game.updatedAt)}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Max Players</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.maxPlayers)}</p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Genre</p><p class="text-lead"><a class="text-name" href="/games">All</a></p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Allowed Gear</p><p class="text-lead font-caption-body stat-gears">None</p></li>
                 </ul>
@@ -719,9 +740,6 @@ function renderGamePageHtml(game, others, origin, activeUser) {
 
 <footer class="container-footer" id="footer-container"></footer>
 </div>
-
-<script>window.__OSAKA_GAME__ = ${bootPayload};</script>
-<script type="module" src="/js/index.js"></script>
 </body></html>`;
 }
 
@@ -1121,31 +1139,64 @@ export default {
     if (method === "GET" && (lowerPath === "/games/list-json" || lowerPath === "/games/list-data")) {
       const q = (url.searchParams.get("q") || url.searchParams.get("keyword") || "").trim().toLowerCase();
       const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
+      const baseUrl = gamesRes.baseUrl || cfg.gamesUrl;
       const rows = gamesRes.ok && Array.isArray(gamesRes.data) ? gamesRes.data : [];
       const mapped = rows
-        .map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
+        .map((g, i) => mapGameRow(g, i, origin, baseUrl, userMap))
         .filter((g) => !q || g.Name.toLowerCase().includes(q) || g.CreatorName.toLowerCase().includes(q));
       return jsonResponse({ games: mapped, Games: mapped }, 200, routeHdr, request);
     }
 
     if (method === "GET" && lowerPath === "/game") {
-      const id = (url.searchParams.get("id") || url.searchParams.get("placeId") || "5").trim();
-      const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
-      const mapped =
-        gamesRes.ok && Array.isArray(gamesRes.data)
-          ? gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
-          : [];
-
-      const found =
-        mapped.find((g) => String(g.placeId) === id || String(g.id) === id) ||
-        mapGameRow({ id, place_id: id, title: "crossroads" }, 0, origin, cfg.gamesUrl, userMap);
-
-      if (prefersJson(request, url)) {
-        return jsonResponse({ game: found, redirectUrl: `${origin}${found.url}` }, 200, routeHdr, request);
+      const id = (url.searchParams.get("id") || url.searchParams.get("placeId") || "").trim();
+      if (!id) {
+        return jsonResponse({ exists: false, error: "Missing game id." }, 400, routeHdr, request);
       }
 
-      const others = mapped.filter((g) => String(g.placeId) !== String(found.PlaceID));
-      return htmlResponse(renderGamePageHtml(found, others, origin, activeUser), 200, routeHdr, request);
+      const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
+      if (!gamesRes.ok || !Array.isArray(gamesRes.data)) {
+        return jsonResponse({ exists: false, error: "Supabase games query failed." }, 502, routeHdr, request);
+      }
+
+      const baseUrl = gamesRes.baseUrl || cfg.gamesUrl;
+      const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, baseUrl, userMap));
+      const found = findGameByIdOrSlug(mapped, id);
+
+      if (!found) {
+        if (prefersJson(request, url)) {
+          return jsonResponse({ exists: false, error: "Game not found." }, 404, routeHdr, request);
+        }
+        const fallback = {
+          exists: false,
+          id,
+          placeId: id,
+          PlaceID: id,
+          GameId: id,
+          name: "Game Not Found",
+          Name: "Game Not Found",
+          slug: slugifyGameName(`game-${id}`),
+          description: "",
+          creatorId: "0",
+          creatorName: "osaka",
+          CreatorName: "osaka",
+          playing: 0,
+          favorites: 0,
+          visits: 0,
+          maxPlayers: 0,
+          createdAt: "N/A",
+          updatedAt: "N/A",
+          ImageUrl: DEFAULT_THUMB,
+          url: `/game?id=${encodeURIComponent(id)}`,
+        };
+        return htmlResponse(renderGamePageHtml(fallback, mapped, origin, activeUser, false), 404, routeHdr, request);
+      }
+
+      if (prefersJson(request, url)) {
+        return jsonResponse({ exists: true, game: found, redirectUrl: `${origin}${found.url}` }, 200, routeHdr, request);
+      }
+
+      const others = mapped.filter((g) => String(g.PlaceID) !== String(found.PlaceID));
+      return htmlResponse(renderGamePageHtml(found, others, origin, activeUser, true), 200, routeHdr, request);
     }
 
     const gameRouteMatch = lowerPath.match(/^\/games\/([^/]+)(?:\/([^/]+))?$/);
@@ -1158,37 +1209,52 @@ export default {
       const slugParam = gameRouteMatch[2] ? decodeURIComponent(gameRouteMatch[2]).trim() : "";
 
       const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
-      const mapped =
-        gamesRes.ok && Array.isArray(gamesRes.data)
-          ? gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
-          : [];
+      if (!gamesRes.ok || !Array.isArray(gamesRes.data)) {
+        return jsonResponse({ exists: false, error: "Supabase games query failed." }, 502, routeHdr, request);
+      }
 
-      const found =
-        mapped.find((g) => String(g.placeId) === id || String(g.id) === id || g.slug === id) ||
-        (slugParam ? mapped.find((g) => g.slug === slugParam) : null);
+      const baseUrl = gamesRes.baseUrl || cfg.gamesUrl;
+      const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, baseUrl, userMap));
+      const found = findGameByIdOrSlug(mapped, id, slugParam);
 
-      const targetGame =
-        found ||
-        mapGameRow(
-          {
-            id,
-            place_id: id,
-            title: slugParam ? slugParam.replace(/-/g, " ") : "crossroads",
-          },
-          0,
-          origin,
-          cfg.gamesUrl,
-          userMap
-        );
+      if (!found) {
+        if (prefersJson(request, url)) {
+          return jsonResponse({ exists: false, error: "Game not found." }, 404, routeHdr, request);
+        }
+        const fallback = {
+          exists: false,
+          id,
+          placeId: id,
+          PlaceID: id,
+          GameId: id,
+          name: "Game Not Found",
+          Name: "Game Not Found",
+          slug: slugParam || slugifyGameName(`game-${id}`),
+          description: "",
+          creatorId: "0",
+          creatorName: "osaka",
+          CreatorName: "osaka",
+          playing: 0,
+          favorites: 0,
+          visits: 0,
+          maxPlayers: 0,
+          createdAt: "N/A",
+          updatedAt: "N/A",
+          ImageUrl: DEFAULT_THUMB,
+          url: `/games/${encodeURIComponent(id)}`,
+        };
+        return htmlResponse(renderGamePageHtml(fallback, mapped, origin, activeUser, false), 404, routeHdr, request);
+      }
 
       if (prefersJson(request, url)) {
         return jsonResponse(
           {
-            game: targetGame,
-            redirectUrl: `${origin}${targetGame.url}`,
-            playUrl: `${origin}/play?id=${encodeURIComponent(targetGame.PlaceID)}`,
+            exists: true,
+            game: found,
+            redirectUrl: `${origin}${found.url}`,
+            playUrl: `${origin}/play?id=${encodeURIComponent(found.PlaceID)}`,
           },
-          found ? 200 : 404,
+          200,
           routeHdr,
           request
         );
@@ -1196,16 +1262,11 @@ export default {
 
       if (!slugParam) {
         const qs = url.search ? url.search : "";
-        return redirectResponse(`${origin}${targetGame.url}${qs}`, routeHdr, request);
+        return redirectResponse(`${origin}${found.url}${qs}`, routeHdr, request);
       }
 
-      const others = mapped.filter((g) => String(g.placeId) !== String(targetGame.PlaceID));
-      return htmlResponse(
-        renderGamePageHtml(targetGame, others, origin, activeUser),
-        found ? 200 : 404,
-        routeHdr,
-        request
-      );
+      const others = mapped.filter((g) => String(g.PlaceID) !== String(found.PlaceID));
+      return htmlResponse(renderGamePageHtml(found, others, origin, activeUser, true), 200, routeHdr, request);
     }
 
     return jsonResponse({ error: "Not found", path: lowerPath }, 404, routeHdr, request);
