@@ -95,6 +95,10 @@ function slugifyGameName(name) {
   );
 }
 
+function normalizeKey(v) {
+  return String(v ?? "").trim().toLowerCase();
+}
+
 function prefersJson(request, url) {
   if (url.searchParams.get("format") === "json") return true;
   if (url.searchParams.get("format") === "html") return false;
@@ -294,20 +298,33 @@ async function fetchPublicGames(cfg, limit = 100) {
     if (seen.has(sig)) continue;
     seen.add(sig);
 
-    for (const q of [
-      `${t.table}?select=*&limit=${limit}`,
-      `${t.table}?select=*&is_public=eq.true&limit=${limit}`,
-    ]) {
-      const res = await supabaseFetch(t.base, t.key, q);
-      if (res.ok && Array.isArray(res.data)) {
-        const rows = res.data.filter(
-          (g) => g && (g.is_public === true || g.is_public === undefined || g.is_public === null)
-        );
-        return { ok: true, status: 200, data: rows.length ? rows : res.data, baseUrl: t.base };
-      }
+    const res = await supabaseFetch(t.base, t.key, `${t.table}?select=*&order=id.asc&limit=${limit}`);
+    if (res.ok && Array.isArray(res.data)) {
+      return { ok: true, status: 200, data: res.data, baseUrl: t.base };
     }
   }
   return { ok: false, status: 502, data: [], baseUrl: cfg.gamesUrl };
+}
+
+async function fetchGameDirect(cfg, id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId || !/^-?\d+$/.test(cleanId)) return null;
+  const encoded = encodeURIComponent(cleanId);
+
+  const targets = [
+    { base: cfg.gamesUrl, key: cfg.gamesKey, table: cfg.gamesTable },
+    { base: cfg.accountsUrl, key: cfg.accountsKey, table: "games" },
+    { base: cfg.hiddenUrl, key: cfg.hiddenKey, table: "games" },
+  ];
+
+  for (const t of targets) {
+    if (!t.base || !t.key) continue;
+    const res = await supabaseFetch(t.base, t.key, `${t.table}?select=*&id=eq.${encoded}&limit=1`);
+    if (res.ok && Array.isArray(res.data) && res.data[0]) {
+      return { row: res.data[0], baseUrl: t.base };
+    }
+  }
+  return null;
 }
 
 async function fetchUserNameMap(cfg) {
@@ -350,24 +367,24 @@ function formatDateLabel(raw) {
 }
 
 function mapGameRow(g, idx, origin, baseUrl, userMap) {
-  const placeId = g.place_id ?? g.id ?? idx + 1;
-  const title = g.title ?? g.name ?? "Untitled Game";
+  const placeId = g.id ?? idx + 1;
+  const title = g.title ?? "Untitled Game";
   const slug = slugifyGameName(title);
-  const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "osaka";
-  const creatorName = (userMap && userMap.get(String(creatorKey))) || String(creatorKey);
-  const thumb = resolveThumb(
-    g.thumbnail_url ?? g.thumbnail ?? g.icon_url ?? g.game_thumbnail ?? DEFAULT_THUMB,
-    baseUrl
-  );
+  const creatorKey = g.creator ?? g.creator_name ?? "osaka";
+  const creatorName =
+    g.creator_name ||
+    (userMap && userMap.get(String(creatorKey))) ||
+    String(creatorKey);
+  const thumb = resolveThumb(g.thumbnail_url, baseUrl);
   const pathUrl = `/games/${encodeURIComponent(placeId)}/${encodeURIComponent(slug)}`;
 
   return {
     exists: true,
-    id: g.id ?? placeId,
+    id: placeId,
     placeId,
     PlaceID: placeId,
-    universeId: g.universe_id ?? placeId,
-    GameId: g.universe_id ?? placeId,
+    universeId: placeId,
+    GameId: placeId,
     name: title,
     Name: title,
     slug,
@@ -375,13 +392,19 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
     creatorId: creatorKey,
     creatorName,
     CreatorName: creatorName,
-    playing: Number(g.playing ?? g.player_count ?? 0),
-    PlayerCount: Number(g.playing ?? g.player_count ?? 0),
-    favorites: Number(g.favorites ?? g.favorite_count ?? 0),
+    playing: 0,
+    PlayerCount: 0,
+    favorites: 0,
+    votes: Number(g.votes ?? 0),
     visits: Number(g.visits ?? 0),
-    maxPlayers: Number(g.max_players ?? g.maxPlayers ?? 12),
-    createdAt: formatDateLabel(g.created_at ?? g.createdAt),
-    updatedAt: formatDateLabel(g.updated_at ?? g.updatedAt),
+    version: g.version ?? "",
+    year: g.year ?? null,
+    fileUrl: g.file_url ?? "",
+    placeUrl: g.place_url ?? "",
+    xml: g.xml ?? "",
+    maxPlayers: 12,
+    createdAt: formatDateLabel(g.created_at),
+    updatedAt: formatDateLabel(g.created_at),
     thumbnailUrl: thumb,
     ImageUrl: thumb,
     GameDetailUrl: `${origin}/game?id=${encodeURIComponent(placeId)}`,
@@ -392,27 +415,29 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
 }
 
 function findGameByIdOrSlug(mapped, id, slugParam = "") {
-  const cleanId = String(id || "").trim();
-  const cleanSlug = String(slugParam || "").trim();
+  const cleanId = normalizeKey(id);
+  const cleanSlug = normalizeKey(slugParam);
   if (!cleanId && !cleanSlug) return null;
 
-  return (
-    mapped.find(
-      (g) =>
-        String(g.placeId) === cleanId ||
-        String(g.id) === cleanId ||
-        String(g.slug) === cleanId
-    ) ||
-    (cleanSlug ? mapped.find((g) => String(g.slug) === cleanSlug) : null) ||
-    null
+  const byId = mapped.find(
+    (g) =>
+      normalizeKey(g.placeId) === cleanId ||
+      normalizeKey(g.id) === cleanId ||
+      normalizeKey(g.slug) === cleanId
   );
+  if (byId) return byId;
+
+  if (cleanSlug) {
+    return mapped.find((g) => normalizeKey(g.slug) === cleanSlug) || null;
+  }
+  return null;
 }
 
 function renderGamePageHtml(game, others, origin, activeUser, isFound = true) {
   const recItems = (others || []).slice(0, 6);
   const recHtml = recItems
     .map(
-      (item) => `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="${escapeHtml(item.url)}" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="${escapeHtml(item.ImageUrl)}" alt="${escapeHtml(item.Name)}"></div><div class="game-card-name game-name-title">${escapeHtml(item.Name)}</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">--</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">${escapeHtml(item.playing)}</span></div></a></div></li>`
+      (item) => `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="${escapeHtml(item.url)}" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="${escapeHtml(item.ImageUrl)}" alt="${escapeHtml(item.Name)}"></div><div class="game-card-name game-name-title">${escapeHtml(item.Name)}</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">${escapeHtml(item.votes ?? 0)}</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">${escapeHtml(item.visits ?? 0)}</span></div></a></div></li>`
     )
     .join("");
 
@@ -627,7 +652,7 @@ function renderGamePageHtml(game, others, origin, activeUser, isFound = true) {
             <div class="border-top border-bottom game-play-buttons" data-autoplay="false">
               <div class="game-play-button-container">
                 <div id="MultiplayerVisitButton" class="VisitButton VisitButtonPlayGLI" placeid="${escapeHtml(game.PlaceID)}" data-action="play" data-is-membership-level-ok="true" data-user-id="${escapeHtml(activeUser.id)}" data-universe-id="${escapeHtml(game.GameId)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;">
-                  <a class="btn-common-play-game-lg" href="${escapeHtml(playHref)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;"><span class="icon-play-game"></span></a>
+                  <a class="btn-common-play-game-lg" href="${escapeHtml(playHref)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;"><span class="icon-play-game"></span>Play</a>
                 </div>
               </div>
             </div>
@@ -657,7 +682,7 @@ function renderGamePageHtml(game, others, origin, activeUser, isFound = true) {
                 <div class="voting-details nv-voting-vertical">
                   <div class="vote-button-container nv-vote-row">
                     <a id="nv-upvote-btn" class="upvote nv-vote-trigger" role="button" tabindex="0" aria-label="Upvote" href="javascript:void(0)"><span class="icon-thumbs-up"></span></a>
-                    <span id="nv-up-count" class="vote-count">0</span>
+                    <span id="nv-up-count" class="vote-count">${escapeHtml(game.votes ?? 0)}</span>
                   </div>
                   <div class="vote-bar-container nv-vote-bar-wrap">
                     <div class="vote-bar"><div id="nv-vote-bar" class="vote-bar-fill" style="width:0%;"></div></div>
@@ -689,11 +714,11 @@ function renderGamePageHtml(game, others, origin, activeUser, isFound = true) {
                 <pre class="text game-description linkify">${escapeHtml(game.description)}</pre>
                 <ul class="border-top border-bottom game-stats-container follow-button-enabled">
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Playing</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.playing)}</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Favorites</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.favorites)}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Votes</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.votes ?? 0)}</p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Visits</p><p id="game-visit-count" class="text-lead font-caption-body wait-for-i18n-format-render" title="${escapeHtml(game.visits)}">${escapeHtml(game.visits)}</p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Created</p><p class="text-lead font-caption-body">${escapeHtml(game.createdAt)}</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Updated</p><p class="text-lead font-caption-body">${escapeHtml(game.updatedAt)}</p></li>
-                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Max Players</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.maxPlayers)}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Year</p><p class="text-lead font-caption-body">${escapeHtml(game.year ?? "N/A")}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Version</p><p class="text-lead font-caption-body">${escapeHtml(game.version || "N/A")}</p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Genre</p><p class="text-lead"><a class="text-name" href="/games">All</a></p></li>
                   <li class="game-stat"><p class="text-label text-overflow font-caption-header">Allowed Gear</p><p class="text-lead font-caption-body stat-gears">None</p></li>
                 </ul>
@@ -1160,7 +1185,14 @@ export default {
 
       const baseUrl = gamesRes.baseUrl || cfg.gamesUrl;
       const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, baseUrl, userMap));
-      const found = findGameByIdOrSlug(mapped, id);
+      let found = findGameByIdOrSlug(mapped, id);
+
+      if (!found) {
+        const direct = await fetchGameDirect(cfg, id);
+        if (direct && direct.row) {
+          found = mapGameRow(direct.row, 0, origin, direct.baseUrl || baseUrl, userMap);
+        }
+      }
 
       if (!found) {
         if (prefersJson(request, url)) {
@@ -1181,8 +1213,10 @@ export default {
           CreatorName: "osaka",
           playing: 0,
           favorites: 0,
+          votes: 0,
           visits: 0,
-          maxPlayers: 0,
+          version: "N/A",
+          year: "N/A",
           createdAt: "N/A",
           updatedAt: "N/A",
           ImageUrl: DEFAULT_THUMB,
@@ -1215,7 +1249,14 @@ export default {
 
       const baseUrl = gamesRes.baseUrl || cfg.gamesUrl;
       const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, baseUrl, userMap));
-      const found = findGameByIdOrSlug(mapped, id, slugParam);
+      let found = findGameByIdOrSlug(mapped, id, slugParam);
+
+      if (!found) {
+        const direct = await fetchGameDirect(cfg, id);
+        if (direct && direct.row) {
+          found = mapGameRow(direct.row, 0, origin, direct.baseUrl || baseUrl, userMap);
+        }
+      }
 
       if (!found) {
         if (prefersJson(request, url)) {
@@ -1236,8 +1277,10 @@ export default {
           CreatorName: "osaka",
           playing: 0,
           favorites: 0,
+          votes: 0,
           visits: 0,
-          maxPlayers: 0,
+          version: "N/A",
+          year: "N/A",
           createdAt: "N/A",
           updatedAt: "N/A",
           ImageUrl: DEFAULT_THUMB,
