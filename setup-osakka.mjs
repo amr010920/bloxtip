@@ -16,7 +16,7 @@ const LOGO_URL =
   "https://raw.githubusercontent.com/amr010920/bloxtip/refs/heads/images/more/Untitled-removebg-preview.png";
 const DEFAULT_THUMB = LOGO_URL;
 const STORAGE_BUCKET = "develop-assets";
-const CSRF_TOKEN = "novrex-csrf-2016";
+const CSRF_TOKEN = "osaka-csrf-2016";
 
 function corsHeaders(request) {
   return {
@@ -344,9 +344,9 @@ function buildCookieHeader(token) {
 
 function mapGameRow(g, idx, origin, baseUrl, userMap) {
   const placeId = g.place_id ?? g.id ?? idx + 1;
-  const title = g.title ?? g.name ?? "Untitled Game";
+  const title = g.title ?? g.name ?? "crossroads";
   const slug = slugifyGameName(title);
-  const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "novrex";
+  const creatorKey = g.creator_id ?? g.creator_name ?? g.creator ?? "osaka";
   const creatorName = (userMap && userMap.get(String(creatorKey))) || String(creatorKey);
   const thumb = resolveThumb(
     g.thumbnail_url ?? g.thumbnail ?? g.icon_url ?? g.game_thumbnail ?? DEFAULT_THUMB,
@@ -364,6 +364,7 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
     Name: title,
     slug,
     description: g.description ?? "",
+    creatorId: creatorKey,
     creatorName,
     CreatorName: creatorName,
     playing: Number(g.playing ?? g.player_count ?? 0),
@@ -373,126 +374,355 @@ function mapGameRow(g, idx, origin, baseUrl, userMap) {
     ImageUrl: thumb,
     GameDetailUrl: `${origin}/game?id=${encodeURIComponent(placeId)}`,
     RedirectUrl: `${origin}${pathUrl}`,
+    playUrl: `${origin}/play?id=${encodeURIComponent(placeId)}`,
     url: pathUrl,
   };
 }
 
-function renderTopbar(activeUser, q = "") {
-  const userChip =
+function renderGamePageHtml(game, others, origin, activeUser) {
+  const recItems = (others || []).slice(0, 6);
+  const recHtml = recItems.length
+    ? recItems
+        .map(
+          (item) => `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="${escapeHtml(item.url)}" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="${escapeHtml(item.ImageUrl)}" alt="${escapeHtml(item.Name)}"></div><div class="game-card-name game-name-title">${escapeHtml(item.Name)}</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">--</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">${escapeHtml(item.playing)}</span></div></a></div></li>`
+        )
+        .join("")
+    : `<li class="list-item game-card game-tile"><div class="game-card-container"><a href="/game?id=5" class="game-card-link"><div class="game-card-thumb-container"><img class="game-card-thumb" src="https://vzkupnfktlyjmhjgzfli.supabase.co/storage/v1/object/public/develop-assets/1/games/thumbnails/1795779118122_j8bm7k.png" alt=""></div><div class="game-card-name game-name-title">oi random game</div><div class="game-card-info"><span class="info-label icon-votes-gray"></span> <span class="info-label vote-percentage-label">--</span> <span class="info-label icon-playing-counts-gray"></span> <span class="info-label playing-counts-label">0</span></div></a></div></li>`;
+
+  const authNav =
     activeUser && activeUser.id
-      ? `<span class="nvx-session-pill">${escapeHtml(activeUser.username)}</span>`
-      : `<a href="/login" class="nvx-auth-link-btn">Log In</a><a href="/signup" class="nvx-auth-link-btn">Sign Up</a>`;
+      ? `<li class="signup-button-container"><a id="sign-up-button" class="rbx-navbar-signup nav-menu-title signup-button" href="/users/${encodeURIComponent(activeUser.id)}/profile">${escapeHtml(activeUser.username)}</a></li>`
+      : `<li class="signup-button-container"><a id="sign-up-button" class="rbx-navbar-signup nav-menu-title signup-button" href="/signup">Sign Up</a></li>`;
 
-  return `
-  <div id="header" class="navbar-fixed-top rbx-header" role="navigation">
-    <div class="nvx-topbar-inner">
-      <a class="nvx-brand" href="/game?id=5">
-        <img src="${LOGO_URL}" alt="novrex" class="nvx-logo-img">
-        <span class="nvx-brand-label">novrex</span>
-      </a>
-      <nav class="nvx-nav-links">
-        <a href="/games/5">Games</a>
-        <a href="/catalog">Catalog</a>
-        <a href="/develop">Create</a>
-        <a href="/robux">Currency</a>
-      </nav>
-      <form class="nvx-search-form" method="get" action="/games/list-json">
-        <input name="q" value="${escapeHtml(q)}" placeholder="Search" maxlength="120" autocomplete="off">
-        <button type="submit">Search</button>
-      </form>
-      <div class="nvx-nav-session">${userChip}</div>
-    </div>
-  </div>`;
-}
+  const playHref = `${origin}/play?id=${encodeURIComponent(game.PlaceID)}`;
+  const bootPayload = JSON.stringify({
+    id: game.PlaceID,
+    name: game.Name,
+    creatorName: game.CreatorName,
+    description: game.description,
+    thumbnailUrl: game.ImageUrl,
+    playing: game.playing,
+    visits: game.visits,
+    playUrl: playHref,
+  }).replace(/</g, "\\u003c");
 
-const SHARED_NVX_CSS = `
-  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:#e3e5e8; color:#ffffff; padding-top:46px; }
-  .rbx-header { position:fixed; top:0; left:0; right:0; z-index:1000; height:42px; background:#0074bd; border-bottom:1px solid #005d98; }
-  .nvx-topbar-inner { max-width:1180px; height:100%; margin:0 auto; padding:0 12px; display:flex; align-items:center; gap:16px; }
-  .nvx-brand { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:#ffffff; flex-shrink:0; }
-  .nvx-logo-img { height:28px; width:28px; object-fit:contain; display:block; flex-shrink:0; }
-  .nvx-brand-label { color:#ffffff; font-size:15px; font-weight:700; letter-spacing:0.3px; line-height:1; }
-  .nvx-nav-links { display:flex; align-items:center; gap:14px; }
-  .nvx-nav-links a { color:#ffffff; text-decoration:none; font-size:13px; font-weight:700; white-space:nowrap; }
-  .nvx-nav-links a:hover { text-decoration:underline; }
-  .nvx-search-form { margin-left:auto; display:flex; align-items:center; gap:6px; }
-  .nvx-search-form input { height:26px; width:170px; padding:0 8px; border:1px solid #cbd5e1; border-radius:4px; background:#ffffff; color:#191919; font-size:12px; }
-  .nvx-search-form button { height:26px; padding:0 10px; border:1px solid rgba(255,255,255,0.45); border-radius:4px; background:rgba(255,255,255,0.18); color:#ffffff; font-size:12px; font-weight:700; cursor:pointer; }
-  .nvx-nav-session { display:inline-flex; align-items:center; gap:8px; flex-shrink:0; }
-  .nvx-session-pill { background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.45); color:#ffffff; padding:3px 9px; border-radius:4px; font-size:12px; font-weight:700; white-space:nowrap; }
-  .nvx-auth-link-btn { color:#ffffff; font-size:12px; font-weight:700; padding:3px 9px; border-radius:4px; border:1px solid rgba(255,255,255,0.45); text-decoration:none; white-space:nowrap; }
-  .nvx-game-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; padding:8px 0; }
-  .nvx-game-tile { display:block; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; overflow:hidden; color:#191919; text-decoration:none; }
-  .nvx-game-tile:hover { border-color:#00a2ff; }
-  .nvx-game-thumb { width:100%; height:96px; object-fit:cover; display:block; background:#2b2e33; }
-  .nvx-game-meta { padding:8px; }
-  .nvx-game-title { font-size:13px; font-weight:700; color:#191919; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .nvx-game-creator { font-size:11px; color:#666666; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-`;
-
-function renderGameViewHtml(g, others, origin, activeUser) {
-  const recCards = (others || [])
-    .slice(0, 6)
-    .map(
-      (item) => `
-      <a href="${escapeHtml(item.url)}" class="nvx-game-tile">
-        <img src="${escapeHtml(item.ImageUrl)}" onerror="this.src='${escapeHtml(DEFAULT_THUMB)}'" alt="${escapeHtml(item.Name)}" class="nvx-game-thumb">
-        <div class="nvx-game-meta">
-          <div class="nvx-game-title">${escapeHtml(item.Name)}</div>
-          <div class="nvx-game-creator">By ${escapeHtml(item.CreatorName)}</div>
-        </div>
-      </a>`
-    )
-    .join("");
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>${escapeHtml(g.Name)} - novrex</title>
-<link href="${LOGO_URL}" rel="icon">
+  return `<html><head data-machine-id="WEB1085">
+<title>${escapeHtml(game.Name)} - osaka</title>
+<meta http-equiv="X-UA-Compatible" content="IE=edge,requiresActiveX=true">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="${LOGO_URL}">
+<meta name="author" content="Roblox Corporation">
+<meta name="description" content="${escapeHtml(game.description)}">
+<meta name="keywords" content="free games,online games,building games,virtual worlds,free mmo,gaming cloud,physics engine">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@ROBLOX">
+<meta name="twitter:title" content="Game - osaka">
+<meta name="twitter:description" content="${escapeHtml(game.description)}">
+<meta name="locale-data" data-language-code="en_us" data-language-name="English">
+<meta name="device-meta" data-device-type="computer" data-is-in-app="false" data-is-desktop="true" data-is-phone="false" data-is-tablet="false" data-is-console="false" data-is-android-app="false" data-is-ios-app="false" data-is-uwp-app="false" data-is-xbox-app="false" data-is-amazon-app="false" data-is-win32-app="false" data-is-studio="false" data-is-game-client-browser="false" data-is-ios-device="false" data-is-android-device="false" data-is-universal-app="false" data-app-type="unknown">
+<meta name="environment-meta" data-is-testing-site="false">
+<meta id="roblox-display-names" data-enabled="false">
+<meta name="page-meta" data-internal-page-name="GameDetail">
+<link href="/favicon.ico" rel="icon">
+<link rel="stylesheet" data-bundlename="StyleGuide" href="https://css.rbxcdn.com/eae0f5d559667d422bdd7831e146a36df0295fc3998748ee6484a5126571b0cc.css">
+<link rel="stylesheet" data-bundlename="Thumbnails" href="https://css.rbxcdn.com/872e08cfb833578ce262269ca0c40e46d6888d5abb201cf238fe00f9abfba826.css">
+<link rel="stylesheet" data-bundlename="Navigation" href="https://css.rbxcdn.com/55fa3b0a5ad997f19b79f249d1afa081732324ec65a083d000968cbd0f80d484.css">
+<link rel="stylesheet" data-bundlename="Footer" href="https://css.rbxcdn.com/55b250e8473888792f885d898973a13692fb22157baf61aaffa62ce4545f3408.css">
+<link rel="canonical" href="${escapeHtml(origin + game.url)}">
+<link rel="stylesheet" href="https://static.rbxcdn.com/css/leanbase___3678d89e5ec3f4d8c65d863691f31de2_m.css/fetch">
+<link rel="stylesheet" href="https://static.rbxcdn.com/css/page___78268e0ded45d15e44f3f4f6a506c9b5_m.css/fetch">
+<link rel="stylesheet" data-bundlename="Captcha" href="https://css.rbxcdn.com/ac68f7b9c22c31c6a73551a5a0cefd58c9436c457e2817922cfea665cb2893dd.css">
+<link rel="stylesheet" data-bundlename="GameBadges" href="https://css.rbxcdn.com/db13003862c0b002c3401c68cc1e8b6a81ad4c087e1d64b13e06dc303553528a.css">
+<link rel="stylesheet" data-bundlename="SocialLinksJumbotron" href="https://css.rbxcdn.com/95486eb68116a28cd1c423e3d50696872e5ca1268671267b52c54554bf09cb75.css">
+<link rel="stylesheet" data-bundlename="RobuxIcon" href="https://css.rbxcdn.com/2f599b9e9ca20ee3c155684adbf1cdcb7220bab681b55b4505123a0c34e81969.css">
+<link rel="stylesheet" data-bundlename="Login" href="https://css.rbxcdn.com/e0bcc553b7b9a1dd061c6ade9b1da1fcd7a10d3c86940c321b8823d97689038a.css">
 <style>
-${SHARED_NVX_CSS}
-  .nvx-wrap { max-width:970px; margin:12px auto; padding:0 12px; color:#191919; }
-  .nvx-detail-main { display:flex; gap:16px; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; padding:14px; flex-wrap:wrap; }
-  .nvx-thumb-box { flex:0 0 420px; max-width:100%; background:#1e2228; border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-  .nvx-detail-thumb { width:100%; max-height:230px; object-fit:cover; display:block; }
-  .nvx-detail-side { flex:1; min-width:240px; display:flex; flex-direction:column; justify-content:space-between; }
-  .nvx-game-name { margin:0; font-size:24px; color:#191919; }
-  .nvx-creator { margin-top:4px; font-size:13px; color:#666666; }
-  .nvx-play-btn { margin-top:16px; display:inline-flex; align-items:center; justify-content:center; height:54px; max-width:340px; width:100%; background:#00b06f; border:1px solid #009960; color:#ffffff; border-radius:6px; font-size:19px; font-weight:700; text-decoration:none; }
-  .nvx-section { margin-top:14px; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; padding:14px; }
-  .nvx-section h3 { margin:0 0 8px; font-size:16px; color:#191919; }
-  .nvx-desc { margin:0; white-space:pre-wrap; font-size:13px; color:#333333; }
+.carousel-thumb { width: 100%; height: 100%; object-fit: cover; }
+.game-description { white-space: pre-wrap; word-wrap: break-word; font-family: inherit; background: transparent; border: none; padding: 0; margin: 0; }
+#MultiplayerVisitButton {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+}
+#MultiplayerVisitButton .btn-common-play-game-lg,
+#MultiplayerVisitButton a.btn-common-play-game-lg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 100%;
+  height: 60px;
+  min-height: 60px;
+  padding: 0 20px;
+  background-color: #00b06f;
+  border: 1px solid #009960;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+#MultiplayerVisitButton a.btn-common-play-game-lg:hover {
+  background-color: #009e63;
+}
+#MultiplayerVisitButton .icon-play-game {
+  display: inline-block;
+  flex-shrink: 0;
+}
+.navbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.navbar-brand .icon-logo-r {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 0;
+  line-height: 0;
+}
+.nv-voting-vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.nv-vote-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nv-vote-bar-wrap {
+  width: 100%;
+  min-width: 110px;
+}
+.nv-vote-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 2px;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+.nv-vote-trigger.active {
+  color: #00b06f;
+}
+#header.rbx-header,
+.rbx-header {
+  background-color: #0074BD !important;
+  border-color: #0074BD !important;
+}
+#header.rbx-header a,
+#header.rbx-header .nav-menu-title,
+#header.rbx-header .text-header,
+#header.rbx-header .rbx-navbar-signup,
+#header.rbx-header .input-addon-btn,
+#header.rbx-header .icon-nav-search {
+  color: #ffffff !important;
+}
+.navbar-brand {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  text-decoration: none;
+}
+.nv-topbar-logo {
+  display: block;
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+}
 </style>
 </head>
-<body>
-  ${renderTopbar(activeUser, "")}
-  <div class="nvx-wrap">
-    <div class="nvx-detail-main">
-      <div class="nvx-thumb-box">
-        <img src="${escapeHtml(g.ImageUrl)}" onerror="this.src='${escapeHtml(DEFAULT_THUMB)}'" alt="${escapeHtml(g.Name)}" class="nvx-detail-thumb">
-      </div>
-      <div class="nvx-detail-side">
-        <div>
-          <h2 class="nvx-game-name">${escapeHtml(g.Name)}</h2>
-          <div class="nvx-creator">By ${escapeHtml(g.CreatorName)}</div>
+<body id="rbx-body" class="rbx-body light-theme gotham-font" data-performance-relative-value="0.005" data-internal-page-name="GameDetail" data-send-event-percentage="0">
+<div id="wrap" class="wrap no-gutter-ads logged-out" data-gutter-ads-enabled="false">
+<div id="navigation-container" class="light-theme gotham-font">
+  <div id="header" class="navbar-fixed-top rbx-header" role="navigation">
+    <div class="container-fluid">
+      <div class="rbx-navbar-header">
+        <div class="navbar-header">
+          <a class="navbar-brand" href="/home"><img class="nv-topbar-logo" src="${LOGO_URL}" alt="osaka"></a>
         </div>
-        <a class="nvx-play-btn" href="${origin}/game/placelauncher.ashx?placeId=${encodeURIComponent(g.PlaceID)}">Play</a>
       </div>
-    </div>
-    <div class="nvx-section">
-      <h3>Description</h3>
-      <p class="nvx-desc">${escapeHtml(g.description || "No description.")}</p>
-    </div>
-    <div class="nvx-section">
-      <h3>Recommended Games</h3>
-      <div class="nvx-game-grid">${recCards}</div>
+      <ul class="nav rbx-navbar hidden-xs hidden-sm col-md-5 col-lg-4">
+        <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/games">Games</a></li>
+        <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/catalog">Avatar Shop</a></li>
+        <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/develop">Create</a></li>
+        <li class="cursor-pointer"><a class="font-header-2 nav-menu-title text-header" href="/robux">Robux</a></li>
+      </ul>
+      <div id="navbar-universal-search" class="navbar-left navbar-search col-xs-5 col-sm-6 col-md-2 col-lg-3" role="search">
+        <div class="input-group">
+          <input type="text" id="navbar-search-input" class="form-control input-field" placeholder="Search" maxlength="120" autocomplete="off">
+          <div class="input-group-btn">
+            <button id="navbar-search-btn" class="input-addon-btn" type="submit"><span class="icon-nav-search"></span></button>
+          </div>
+        </div>
+      </div>
+      <div class="navbar-right rbx-navbar-right">
+        <ul class="nav navbar-right rbx-navbar-right-nav">
+          ${authNav}
+        </ul>
+      </div>
     </div>
   </div>
-</body>
-</html>`;
+</div>
+
+<div class="container-main" id="container-main">
+  <div class="content">
+    <div id="game-detail-page" class="row page-content inline-social" data-place-id="${escapeHtml(game.PlaceID)}">
+      <div class="col-xs-12 section-content game-main-content remove-panel follow-button-enabled">
+        <div class="game-thumb-container">
+          <div id="carousel-game-details" class="carousel slide" data-ride="carousel" data-is-video-autoplayed-on-ready="true" data-is-mobile="false">
+            <div class="carousel-inner" role="listbox"><div class="item active"><span><img class="carousel-thumb" src="${escapeHtml(game.ImageUrl)}" alt="${escapeHtml(game.Name)}"></span></div></div>
+            <a class="left carousel-control" href="#carousel-game-details" role="button" data-slide="prev">
+              <span class="icon-carousel-left" aria-hidden="true"></span>
+              <span class="sr-only">Previous</span>
+            </a>
+            <a class="right carousel-control" href="#carousel-game-details" role="button" data-slide="next">
+              <span class="icon-carousel-right" aria-hidden="true"></span>
+              <span class="sr-only">Next</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="game-calls-to-action">
+          <div class="game-title-container">
+            <h2 class="game-name" title="${escapeHtml(game.Name)}">${escapeHtml(game.Name)}</h2>
+            <div class="game-creator"><span class="text-label">By</span> <a class="text-name" href="/users/${escapeHtml(game.creatorId)}/profile">${escapeHtml(game.CreatorName)}</a></div>
+          </div>
+
+          <div class="game-buttons-container">
+            <div class="border-top border-bottom game-play-buttons" data-autoplay="false">
+              <div class="game-play-button-container">
+                <div id="MultiplayerVisitButton" class="VisitButton VisitButtonPlayGLI" placeid="${escapeHtml(game.PlaceID)}" data-action="play" data-is-membership-level-ok="true" data-user-id="${escapeHtml(activeUser.id)}" data-universe-id="${escapeHtml(game.GameId)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;">
+                  <a class="btn-common-play-game-lg" href="${escapeHtml(playHref)}" style="display: inline-flex !important; visibility: visible !important; opacity: 1 !important;"><span class="icon-play-game"></span>Play</a>
+                </div>
+              </div>
+            </div>
+
+            <ul class="favorite-follow-vote-share">
+              <li class="game-favorite-button-container">
+                <div class="tooltip-container" data-toggle="tooltip" data-original-title="Add to Favorites">
+                  <div class="favorite-button">
+                    <a id="toggle-game-favorite" data-toggle-url="/favorite/toggle" data-assetid="${escapeHtml(game.PlaceID)}" data-isguest="${activeUser.id ? "False" : "True"}" data-signin-url="/login">
+                      <div id="game-favorite-icon" class="icon-favorite"></div>
+                      <div id="game-favorite-icon-label" class="icon-label">Favorite</div>
+                    </a>
+                  </div>
+                </div>
+              </li>
+              <li class="game-follow-button-container">
+                <div class="tooltip-container" data-toggle="tooltip" data-original-title="">
+                  <div class="follow-button">
+                    <a id="toggle-game-follow" data-universe-id="${escapeHtml(game.GameId)}" data-is-guest="${activeUser.id ? "false" : "true"}" data-signin-url="/login" data-user-id="${escapeHtml(activeUser.id)}">
+                      <div id="game-follow-icon" class="icon-follow-game"></div>
+                      <div id="game-follow-icon-label" class="icon-label">Follow</div>
+                    </a>
+                  </div>
+                </div>
+              </li>
+              <li id="voting-container" class="voting-panel">
+                <div class="voting-details nv-voting-vertical">
+                  <div class="vote-button-container nv-vote-row">
+                    <a id="nv-upvote-btn" class="upvote nv-vote-trigger" role="button" tabindex="0" aria-label="Upvote" href="javascript:void(0)"><span class="icon-thumbs-up"></span></a>
+                    <span id="nv-up-count" class="vote-count">0</span>
+                  </div>
+                  <div class="vote-bar-container nv-vote-bar-wrap">
+                    <div class="vote-bar"><div id="nv-vote-bar" class="vote-bar-fill" style="width:0%;"></div></div>
+                  </div>
+                  <div class="vote-button-container nv-vote-row nv-vote-row-down">
+                    <a id="nv-downvote-btn" class="downvote nv-vote-trigger" role="button" tabindex="0" aria-label="Downvote" href="javascript:void(0)"><span class="icon-thumbs-down"></span></a>
+                    <span id="nv-down-count" class="vote-down-count vote-count">0</span>
+                  </div>
+                </div>
+              </li>
+              <li class="social-media-share"></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-xs-12 rbx-tabs-horizontal" data-place-id="${escapeHtml(game.PlaceID)}">
+        <ul id="horizontal-tabs" class="nav nav-tabs" role="tablist">
+          <li id="tab-about" class="rbx-tab tab-about active"><a class="rbx-tab-heading" href="#about"><span class="text-lead">About</span></a></li>
+          <li id="tab-store" class="rbx-tab tab-store"><a class="rbx-tab-heading" href="#store"><span class="text-lead">Store</span></a></li>
+          <li id="tab-game-instances" class="rbx-tab tab-game-instances"><a class="rbx-tab-heading" href="#game-instances"><span class="text-lead">Servers</span></a></li>
+        </ul>
+
+        <div class="tab-content rbx-tab-content">
+          <div class="tab-pane active" id="about">
+            <div class="section game-about-container">
+              <div class="container-header"><h3>Description</h3></div>
+              <div class="section-content remove-panel">
+                <pre class="text game-description linkify">${escapeHtml(game.description)}</pre>
+                <ul class="border-top border-bottom game-stats-container follow-button-enabled">
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Playing</p><p class="text-lead font-caption-body wait-for-i18n-format-render">${escapeHtml(game.playing)}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Favorites</p><p class="text-lead font-caption-body wait-for-i18n-format-render">0</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Visits</p><p id="game-visit-count" class="text-lead font-caption-body wait-for-i18n-format-render" title="${escapeHtml(game.visits)}">${escapeHtml(game.visits)}</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Created</p><p class="text-lead font-caption-body">11/25/2026</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Updated</p><p class="text-lead font-caption-body">11/25/2026</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Max Players</p><p class="text-lead font-caption-body wait-for-i18n-format-render">12</p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Genre</p><p class="text-lead"><a class="text-name" href="/games">All</a></p></li>
+                  <li class="game-stat"><p class="text-label text-overflow font-caption-header">Allowed Gear</p><p class="text-lead font-caption-body stat-gears">None</p></li>
+                </ul>
+                <div class="game-stat-footer"><span class="game-report-abuse"><a class="text-report abuse-report-modal" href="/report-abuse">Report Abuse</a></span></div>
+              </div>
+            </div>
+
+            <div id="rbx-private-servers" class="stack" data-placeid="${escapeHtml(game.PlaceID)}" data-universeid="${escapeHtml(game.GameId)}" data-place-name="${escapeHtml(game.Name)}" data-creator-name="osaka">
+              <div class="container-header"><h3>Private Servers</h3></div>
+              <div class="create-server-banner section-content remove-panel">
+                <div class="create-server-banner-text text">
+                  <span class="play-with-others-text">Play this game with friends and other people you invite.<br>See all your private servers in the <a class="text-link" href="#game-instances">Servers</a> tab.</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="game-badges-container"><game-badges-list universe-id="${escapeHtml(game.GameId)}"></game-badges-list></div>
+
+            <div id="my-recommended-games" class="container-list games-detail">
+              <div class="container-header"><h3>Recommended Games</h3></div>
+              <ul class="hlist game-cards">${recHtml}</ul>
+            </div>
+          </div>
+
+          <div class="tab-pane store" id="store">
+            <div id="rbx-game-passes" class="container-list game-dev-store game-passes">
+              <div class="container-header"><h3>Passes</h3></div>
+              <ul id="rbx-passes-container" class="hlist store-cards gear-passes-container"></ul>
+            </div>
+            <div id="rbx-game-gear" class="container-list game-dev-store game-gear">
+              <div class="container-header"><h3>Gear for this game</h3></div>
+              <ul id="rbx-gear-container" class="hlist store-cards gear-passes-container rbx-gear-container"></ul>
+            </div>
+          </div>
+
+          <div class="tab-pane game-instances" id="game-instances">
+            <div class="col-xs-12 section-content-off">There are currently no running games.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="container-footer" id="footer-container"></footer>
+</div>
+
+<script>window.__OSAKA_GAME__ = ${bootPayload};</script>
+<script type="module" src="/js/index.js"></script>
+</body></html>`;
 }
 
 export default {
@@ -706,7 +936,7 @@ export default {
     }
 
     if (lowerPath === "/game/getauthticket") {
-      return textResponse(session ? token : "novrex-guest-ticket", 200, routeHdr, request);
+      return textResponse(session ? token : "osaka-guest-ticket", 200, routeHdr, request);
     }
 
     if (lowerPath === "/game/visit.ashx" || lowerPath === "/game/presence.ashx") {
@@ -717,7 +947,7 @@ export default {
       const placeId = url.searchParams.get("placeId") || "5";
       return jsonResponse(
         {
-          jobId: `novrex-job-${placeId}`,
+          jobId: `osaka-job-${placeId}`,
           status: 2,
           joinScriptUrl: `${origin}/game/join.ashx?placeId=${encodeURIComponent(placeId)}&userId=${encodeURIComponent(activeUser.id)}`,
           authenticationUrl: `${origin}/login/negotiate.ashx`,
@@ -907,24 +1137,15 @@ export default {
           : [];
 
       const found =
-        mapped.find((g) => String(g.placeId) === id || String(g.id) === id) || {
-          id,
-          placeId: id,
-          PlaceID: id,
-          Name: `Game ${id}`,
-          slug: `game-${id}`,
-          CreatorName: "novrex",
-          ImageUrl: DEFAULT_THUMB,
-          description: "No description.",
-          url: `/games/${encodeURIComponent(id)}/game-${encodeURIComponent(id)}`,
-        };
+        mapped.find((g) => String(g.placeId) === id || String(g.id) === id) ||
+        mapGameRow({ id, place_id: id, title: "crossroads" }, 0, origin, cfg.gamesUrl, userMap);
 
       if (prefersJson(request, url)) {
         return jsonResponse({ game: found, redirectUrl: `${origin}${found.url}` }, 200, routeHdr, request);
       }
 
       const others = mapped.filter((g) => String(g.placeId) !== String(found.PlaceID));
-      return htmlResponse(renderGameViewHtml(found, others, origin, activeUser), 200, routeHdr, request);
+      return htmlResponse(renderGamePageHtml(found, others, origin, activeUser), 200, routeHdr, request);
     }
 
     const gameRouteMatch = lowerPath.match(/^\/games\/([^/]+)(?:\/([^/]+))?$/);
@@ -946,24 +1167,26 @@ export default {
         mapped.find((g) => String(g.placeId) === id || String(g.id) === id || g.slug === id) ||
         (slugParam ? mapped.find((g) => g.slug === slugParam) : null);
 
-      const targetGame = found || {
-        id,
-        placeId: id,
-        PlaceID: id,
-        Name: slugParam ? slugParam.replace(/-/g, " ") : `Game ${id}`,
-        slug: slugParam || slugifyGameName(`game-${id}`),
-        CreatorName: "novrex",
-        ImageUrl: DEFAULT_THUMB,
-        description: "No description.",
-        url: `/games/${encodeURIComponent(id)}/${encodeURIComponent(slugParam || "game")}`,
-      };
+      const targetGame =
+        found ||
+        mapGameRow(
+          {
+            id,
+            place_id: id,
+            title: slugParam ? slugParam.replace(/-/g, " ") : "crossroads",
+          },
+          0,
+          origin,
+          cfg.gamesUrl,
+          userMap
+        );
 
       if (prefersJson(request, url)) {
         return jsonResponse(
           {
             game: targetGame,
             redirectUrl: `${origin}${targetGame.url}`,
-            placeLauncherUrl: `${origin}/game/placelauncher.ashx?placeId=${encodeURIComponent(targetGame.PlaceID)}`,
+            playUrl: `${origin}/play?id=${encodeURIComponent(targetGame.PlaceID)}`,
           },
           found ? 200 : 404,
           routeHdr,
@@ -978,7 +1201,7 @@ export default {
 
       const others = mapped.filter((g) => String(g.placeId) !== String(targetGame.PlaceID));
       return htmlResponse(
-        renderGameViewHtml(targetGame, others, origin, activeUser),
+        renderGamePageHtml(targetGame, others, origin, activeUser),
         found ? 200 : 404,
         routeHdr,
         request
