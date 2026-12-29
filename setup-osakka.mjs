@@ -287,7 +287,6 @@ async function fetchPublicGames(cfg, limit = 100) {
     { base: cfg.hiddenUrl, key: cfg.hiddenKey, table: "games" },
   ];
   const seen = new Set();
-  let last = { ok: false, status: 502, data: null };
 
   for (const t of targets) {
     if (!t.base || !t.key) continue;
@@ -296,20 +295,19 @@ async function fetchPublicGames(cfg, limit = 100) {
     seen.add(sig);
 
     for (const q of [
-      `${t.table}?select=*&is_public=eq.true&order=place_id.asc.nullslast,id.asc&limit=${limit}`,
       `${t.table}?select=*&limit=${limit}`,
+      `${t.table}?select=*&is_public=eq.true&limit=${limit}`,
     ]) {
       const res = await supabaseFetch(t.base, t.key, q);
-      last = res;
       if (res.ok && Array.isArray(res.data)) {
-        const publicRows = res.data.filter(
-          (g) => g && (g.is_public === true || g.is_public === undefined)
+        const rows = res.data.filter(
+          (g) => g && (g.is_public === true || g.is_public === undefined || g.is_public === null)
         );
-        return { ok: true, status: res.status, data: publicRows.length ? publicRows : res.data };
+        return { ok: true, status: 200, data: rows.length ? rows : res.data };
       }
     }
   }
-  return last;
+  return { ok: false, status: 502, data: [] };
 }
 
 async function fetchUserNameMap(cfg) {
@@ -408,7 +406,7 @@ function renderTopbar(activeUser, q = "") {
 }
 
 const SHARED_NVX_CSS = `
-  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:#e3e5e8; color:#191919; padding-top:46px; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:#e3e5e8; color:#ffffff; padding-top:46px; }
   .rbx-header { position:fixed; top:0; left:0; right:0; z-index:1000; height:42px; background:#0074bd; border-bottom:1px solid #005d98; }
   .nvx-topbar-inner { max-width:1180px; height:100%; margin:0 auto; padding:0 12px; display:flex; align-items:center; gap:16px; }
   .nvx-brand { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:#ffffff; flex-shrink:0; }
@@ -424,7 +422,7 @@ const SHARED_NVX_CSS = `
   .nvx-session-pill { background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.45); color:#ffffff; padding:3px 9px; border-radius:4px; font-size:12px; font-weight:700; white-space:nowrap; }
   .nvx-auth-link-btn { color:#ffffff; font-size:12px; font-weight:700; padding:3px 9px; border-radius:4px; border:1px solid rgba(255,255,255,0.45); text-decoration:none; white-space:nowrap; }
   .nvx-game-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; padding:8px 0; }
-  .nvx-game-tile { display:block; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; overflow:hidden; color:inherit; text-decoration:none; }
+  .nvx-game-tile { display:block; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; overflow:hidden; color:#191919; text-decoration:none; }
   .nvx-game-tile:hover { border-color:#00a2ff; }
   .nvx-game-thumb { width:100%; height:96px; object-fit:cover; display:block; background:#2b2e33; }
   .nvx-game-meta { padding:8px; }
@@ -437,7 +435,7 @@ function renderGameViewHtml(g, others, origin, activeUser) {
     .slice(0, 6)
     .map(
       (item) => `
-      <a href="/game?id=${encodeURIComponent(item.PlaceID)}" class="nvx-game-tile">
+      <a href="${escapeHtml(item.url)}" class="nvx-game-tile">
         <img src="${escapeHtml(item.ImageUrl)}" onerror="this.src='${escapeHtml(DEFAULT_THUMB)}'" alt="${escapeHtml(item.Name)}" class="nvx-game-thumb">
         <div class="nvx-game-meta">
           <div class="nvx-game-title">${escapeHtml(item.Name)}</div>
@@ -456,7 +454,7 @@ function renderGameViewHtml(g, others, origin, activeUser) {
 <link href="${LOGO_URL}" rel="icon">
 <style>
 ${SHARED_NVX_CSS}
-  .nvx-wrap { max-width:970px; margin:12px auto; padding:0 12px; }
+  .nvx-wrap { max-width:970px; margin:12px auto; padding:0 12px; color:#191919; }
   .nvx-detail-main { display:flex; gap:16px; background:#ffffff; border:1px solid #d5d7dc; border-radius:4px; padding:14px; flex-wrap:wrap; }
   .nvx-thumb-box { flex:0 0 420px; max-width:100%; background:#1e2228; border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
   .nvx-detail-thumb { width:100%; max-height:230px; object-fit:cover; display:block; }
@@ -901,23 +899,31 @@ export default {
     }
 
     if (method === "GET" && lowerPath === "/game") {
-      const id = (url.searchParams.get("id") || url.searchParams.get("placeId") || "").trim();
+      const id = (url.searchParams.get("id") || url.searchParams.get("placeId") || "5").trim();
       const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
-      if (!gamesRes.ok || !Array.isArray(gamesRes.data)) {
-        return jsonResponse({ error: "Could not load games from Supabase." }, 502, routeHdr, request);
-      }
+      const mapped =
+        gamesRes.ok && Array.isArray(gamesRes.data)
+          ? gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
+          : [];
 
-      const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap));
-      const found = mapped.find((g) => String(g.placeId) === id || String(g.id) === id);
-      if (!found) {
-        return jsonResponse({ error: "Game not found." }, 404, routeHdr, request);
-      }
+      const found =
+        mapped.find((g) => String(g.placeId) === id || String(g.id) === id) || {
+          id,
+          placeId: id,
+          PlaceID: id,
+          Name: `Game ${id}`,
+          slug: `game-${id}`,
+          CreatorName: "novrex",
+          ImageUrl: DEFAULT_THUMB,
+          description: "No description.",
+          url: `/games/${encodeURIComponent(id)}/game-${encodeURIComponent(id)}`,
+        };
 
       if (prefersJson(request, url)) {
         return jsonResponse({ game: found, redirectUrl: `${origin}${found.url}` }, 200, routeHdr, request);
       }
 
-      const others = mapped.filter((g) => String(g.placeId) !== String(found.placeId));
+      const others = mapped.filter((g) => String(g.placeId) !== String(found.PlaceID));
       return htmlResponse(renderGameViewHtml(found, others, origin, activeUser), 200, routeHdr, request);
     }
 
@@ -931,31 +937,49 @@ export default {
       const slugParam = gameRouteMatch[2] ? decodeURIComponent(gameRouteMatch[2]).trim() : "";
 
       const [gamesRes, userMap] = await Promise.all([fetchPublicGames(cfg, 100), fetchUserNameMap(cfg)]);
-      if (!gamesRes.ok || !Array.isArray(gamesRes.data)) {
-        return jsonResponse({ error: "Could not load games from Supabase." }, 502, routeHdr, request);
-      }
+      const mapped =
+        gamesRes.ok && Array.isArray(gamesRes.data)
+          ? gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap))
+          : [];
 
-      const mapped = gamesRes.data.map((g, i) => mapGameRow(g, i, origin, cfg.gamesUrl, userMap));
       const found =
         mapped.find((g) => String(g.placeId) === id || String(g.id) === id || g.slug === id) ||
         (slugParam ? mapped.find((g) => g.slug === slugParam) : null);
 
-      if (!found) {
-        return jsonResponse({ error: "Game not found." }, 404, routeHdr, request);
+      const targetGame = found || {
+        id,
+        placeId: id,
+        PlaceID: id,
+        Name: slugParam ? slugParam.replace(/-/g, " ") : `Game ${id}`,
+        slug: slugParam || slugifyGameName(`game-${id}`),
+        CreatorName: "novrex",
+        ImageUrl: DEFAULT_THUMB,
+        description: "No description.",
+        url: `/games/${encodeURIComponent(id)}/${encodeURIComponent(slugParam || "game")}`,
+      };
+
+      if (prefersJson(request, url)) {
+        return jsonResponse(
+          {
+            game: targetGame,
+            redirectUrl: `${origin}${targetGame.url}`,
+            placeLauncherUrl: `${origin}/game/placelauncher.ashx?placeId=${encodeURIComponent(targetGame.PlaceID)}`,
+          },
+          found ? 200 : 404,
+          routeHdr,
+          request
+        );
       }
 
-      if (!slugParam && !prefersJson(request, url)) {
+      if (!slugParam) {
         const qs = url.search ? url.search : "";
-        return redirectResponse(`${origin}${found.url}${qs}`, routeHdr, request);
+        return redirectResponse(`${origin}${targetGame.url}${qs}`, routeHdr, request);
       }
 
-      return jsonResponse(
-        {
-          game: found,
-          redirectUrl: `${origin}${found.url}`,
-          placeLauncherUrl: `${origin}/game/placelauncher.ashx?placeId=${encodeURIComponent(found.PlaceID)}`,
-        },
-        200,
+      const others = mapped.filter((g) => String(g.placeId) !== String(targetGame.PlaceID));
+      return htmlResponse(
+        renderGameViewHtml(targetGame, others, origin, activeUser),
+        found ? 200 : 404,
         routeHdr,
         request
       );
