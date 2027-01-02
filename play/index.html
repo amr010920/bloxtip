@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Launching Game...</title>
+</head>
+<body>
+    <p id="status">Launching game...</p>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const gameId = params.get('id');
+        const statusEl = document.getElementById('status');
+
+        if (gameId && gameId.trim() !== '') {
+            const safeId = encodeURIComponent(gameId.trim());
+            
+            const protocolUrl = `bloxtip://${safeId}`;
+            const redirectUrl = `./games/${safeId}`;
+
+            window.location.href = protocolUrl;
+
+            setTimeout(() => {
+                window.location.replace(redirectUrl);
+            }, 500);
+        } else {
+            statusEl.textContent = 'Error: No game ID provided.';
+        }
+    </script>
+</body>
+</html>
