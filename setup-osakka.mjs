@@ -113,6 +113,15 @@ const gamePage = (g) =>
 
 const COLUMNS = "id,title,creator,creator_name,description,votes,visits,thumbnail_url";
 
+function fromSite(request) {
+  const origin = new URL(request.url).origin;
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest) {
+    return request.headers.get("sec-fetch-site") === "same-origin" && ["script", "style", "image", "font", "empty"].includes(dest);
+  }
+  return (request.headers.get("referer") || "").startsWith(origin + "/");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -121,7 +130,7 @@ export default {
     const method = request.method;
 
     if (url.hostname.startsWith("ecsv2.")) return text("");
-    if (isForbidden(url.pathname)) return text("Forbidden", 403);
+    if (isForbidden(url.pathname) && !fromSite(request)) return text("Forbidden", 403);
 
     if (path === "/setting/quietget/iosappsettings" || path === "/setting/quietget/clientappsettings") {
       return json({ DFIntTaskSchedulerTargetFps: "60", FFlagUseLuaMemoryPool: "False" });
@@ -243,6 +252,10 @@ export default {
     }
 
     console.log("PASS", method, url.hostname, url.pathname);
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    if (!isForbidden(url.pathname)) return asset;
+    const response = new Response(asset.body, asset);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
   },
 };
