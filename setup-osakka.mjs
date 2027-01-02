@@ -55,12 +55,12 @@ function getToken(request, url) {
 
 const cookie = (value, age) => `.ROBLOSECURITY=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax`;
 
-async function db(env, query, row) {
+async function db(env, query, row, method) {
   const key = env.SUPABASE_SERVICE_KEY || env.SUPABASE_ANON_KEY || PUBLIC_KEY;
   const headers = { apikey: key, "Content-Type": "application/json", Prefer: "return=representation" };
   if (key.startsWith("eyJ") || key.startsWith("sb_publishable_")) headers.Authorization = `Bearer ${key}`;
   const res = await fetch(`${env.SUPABASE_URL || SUPABASE}/rest/v1/${query}`, {
-    method: row ? "POST" : "GET",
+    method: method || (row ? "POST" : "GET"),
     headers,
     body: row ? JSON.stringify(row) : undefined,
   });
@@ -111,16 +111,92 @@ const gamePage = (g) =>
     { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }
   );
 
-const COLUMNS = "id,title,creator,creator_name,description,votes,visits,thumbnail_url";
+const redirect = (location, setCookie) =>
+  new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store", ...(setCookie && { "Set-Cookie": setCookie }) } });
 
-function fromSite(request) {
-  const origin = new URL(request.url).origin;
-  const dest = request.headers.get("sec-fetch-dest");
-  if (dest) {
-    return request.headers.get("sec-fetch-site") === "same-origin" && ["script", "style", "image", "font", "empty"].includes(dest);
+const message = (words, status = 200) => text(words, status);
+
+async function handleRequest(request, env, session) {
+  const from = request.headers.get("origin");
+  if (from && from !== new URL(request.url).origin) return message("Request refused.", 403);
+  const form = await credentials(request);
+
+  if (form.action === "logout") return redirect("/", cookie("", 0));
+
+  if (form.action === "login" || form.action === "signup") {
+    if (!env.SESSION_SECRET) return message("SESSION_SECRET is not set.", 500);
+    const username = String(form.username || "").trim();
+    const password = String(form.password || "");
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(username) || password.length < 4) return message("Invalid username or password.", 400);
+    const found = await db(env, `accounts?username=eq.${username}&select=id,username,password&limit=1`);
+    if (!found) return message("Database error.", 502);
+    let account = found[0];
+    if (form.action === "login") {
+      if (!account || account.password !== password) return message("Invalid login.", 403);
+    } else {
+      if (account) return message("Username already exists.", 409);
+      account = (await db(env, "accounts", { username, password, robux: 0 }))?.[0];
+      if (!account) return message("Could not create account.", 502);
+    }
+    return redirect("/", cookie(await signToken(account, env.SESSION_SECRET), WEEK));
   }
-  return (request.headers.get("referer") || "").startsWith(origin + "/");
+
+  if (form.action === "buy") {
+    if (!session) return redirect("/login");
+    const itemId = Number(form.itemId);
+    if (!Number.isInteger(itemId)) return message("Unknown item.", 400);
+    const item = (await db(env, `catalog_items?id=eq.${itemId}&select=name,category,image_url,price&limit=1`))?.[0];
+    const account = (await db(env, `accounts?id=eq.${encodeURIComponent(session.uid)}&select=id,username,robux&limit=1`))?.[0];
+    if (!item || !account) return message("Item or account not found.", 404);
+    const owned = await db(env, `inventory?user_id=eq.${encodeURIComponent(account.username)}&item_name=eq.${encodeURIComponent(item.name)}&select=item_name&limit=1`);
+    if (!owned) return message("Database error.", 502);
+    if (owned[0]) return message("You already own this item.", 409);
+    const price = Math.max(0, Number(item.price) || 0);
+    const balance = Number(account.robux) || 0;
+    if (balance < price) return message("Not enough Robux.", 402);
+    const paid = await db(env, `accounts?id=eq.${account.id}&robux=eq.${balance}`, { robux: balance - price }, "PATCH");
+    if (!paid?.[0]) return message("Purchase failed. Nothing was charged.", 409);
+    const added = await db(env, "inventory", { user_id: account.username, item_name: item.name, category: item.category, image_url: item.image_url, is_equipped: false });
+    if (!added) {
+      await db(env, `accounts?id=eq.${account.id}&robux=eq.${balance - price}`, { robux: balance }, "PATCH");
+      return message("Purchase failed.", 502);
+    }
+    return message(`You bought ${item.name}.`);
+  }
+
+  return message("Unknown request.", 400);
 }
+
+async function fillPage(response, env, session, path) {
+  const games = (await db(env, "games?select=id,title,creator,creator_name,thumbnail_url&order=id.desc&limit=50")) || [];
+  const items = (await db(env, "catalog_items?select=id,name,creator,image_url,price&order=id.desc&limit=100")) || [];
+  const account = session && (await db(env, `accounts?id=eq.${encodeURIComponent(session.uid)}&select=username,robux&limit=1`))?.[0];
+  const name = account ? account.username : "Guest";
+  const image = (src) => escapeHtml(/^https?:\/\//i.test(src || "") ? src : LOGO);
+
+  const gameTiles = games.map((g) => `<a class="nvx-game-tile" href="/games/${Number(g.id)}"><img class="nvx-game-thumb" src="${image(g.thumbnail_url)}" alt=""><div class="nvx-game-meta"><div class="nvx-game-title">${escapeHtml(g.title || "Untitled Game")}</div><div class="nvx-game-creator">By ${escapeHtml(g.creator || g.creator_name || "Bloxtip")}</div></div></a>`).join("");
+  const itemCards = items.map((i) => `<div class="item-card"><div><div class="item-img-wrap"><img class="item-img" src="${image(i.image_url)}" alt=""></div><div class="item-title">${escapeHtml(i.name || "")}</div><div class="item-creator">By ${escapeHtml(i.creator || "Unknown")}</div></div><div><div class="item-price-row"><span>${Number(i.price) || 0} Robux</span></div><form method="POST" action="/request"><input type="hidden" name="action" value="buy"><input type="hidden" name="itemId" value="${Number(i.id)}"><button class="buy-btn">Buy</button></form></div></div>`).join("");
+
+  const put = (content, html) => ({ element: (e) => e.setInnerContent(content, { html }) });
+  const rewriter = new HTMLRewriter()
+    .on("#nvx-all-games-content", put(`<div class="nvx-game-grid">${gameTiles}</div>`, true))
+    .on("#catalog-grid", put(itemCards, true))
+    .on("#nvx-home-greeting", put(`Hello, ${name}!`, false))
+    .on("#nvx-left-username", put(name, false))
+    .on("#header-username", put(name, false))
+    .on("#user-robux", put(String(account?.robux ?? 0), false));
+  if (["/", "/home", "/catalog"].includes(path)) {
+    rewriter.on('script[src*="js/index.js"]', { element: (e) => e.remove() });
+  }
+
+  const result = new Response(rewriter.transform(response).body, response);
+  result.headers.set("Cache-Control", "no-store");
+  result.headers.delete("ETag");
+  result.headers.delete("Content-Length");
+  return result;
+}
+
+const COLUMNS = "id,title,creator,creator_name,description,votes,visits,thumbnail_url";
 
 export default {
   async fetch(request, env) {
@@ -144,6 +220,8 @@ export default {
 
     const token = getToken(request, url);
     const session = token && env.SESSION_SECRET ? await readToken(token, env.SESSION_SECRET) : null;
+
+    if (path === "/request" && method === "POST") return handleRequest(request, env, session);
 
     if (isLogin || isSignup) {
       if (!env.SESSION_SECRET) return fail("SESSION_SECRET is not set.", 500);
@@ -252,7 +330,13 @@ export default {
     }
 
     console.log("PASS", method, url.hostname, url.pathname);
-    const asset = await env.ASSETS.fetch(request);
+    const fresh = new Request(request);
+    fresh.headers.delete("If-None-Match");
+    fresh.headers.delete("If-Modified-Since");
+    const asset = await env.ASSETS.fetch(fresh);
+    if (method === "GET" && asset.ok && (asset.headers.get("content-type") || "").includes("text/html")) {
+      return fillPage(asset, env, session, path);
+    }
     if (!isForbidden(url.pathname)) return asset;
     const response = new Response(asset.body, asset);
     response.headers.set("Cache-Control", "no-store");
