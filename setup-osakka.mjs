@@ -1,3 +1,16 @@
+import forbidden from "./hide.json";
+
+const clean = (p) =>
+  decodeURIComponent(p).toLowerCase().replace(/\\/g, "/").replace(/\/+/g, "/")
+    .replace(/\.html$/, "").replace(/\/$/, "");
+
+function isForbidden(pathname) {
+  let path;
+  try { path = clean(pathname); } catch { return true; }
+  return forbidden.some((f) =>
+    f.endsWith("/") ? (path + "/").startsWith(clean(f) + "/") : path === clean(f));
+}
+
 const _d = (a) => new TextDecoder().decode(Uint8Array.from(a));
 
 const _u = [
