@@ -1,4 +1,6 @@
-<html xml:lang="en"><head>
+<!DOCTYPE html>
+<html xml:lang="en">
+<head>
   <title>Develop - osaka</title>
   <meta http-equiv="X-UA-Compatible" content="IE=edge,requiresActiveX=true">
   <meta charset="UTF-8">
@@ -12,7 +14,7 @@
   <link rel="stylesheet" href="https://static.rbxcdn.com/css/07f5b59fb60c38714d158959762437960e85cfaaa6408ad4e930f38e82e6a73c.css/fetch">
   <link rel="stylesheet" href="https://static.rbxcdn.com/css/page___91825b3be413a38849e2e953de59bd55_m.css/fetch">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/js/index.js" defer></script>
+  <script src="/js/index.js" defer=""></script>
   <style>
     #header.rbx-header {
       background-color: #0074BD !important;
@@ -55,7 +57,6 @@
     .novrex-brand-logo img {
       width: 24px;
       height: 24px;
-      border-radius: 4px;
       display: block;
       object-fit: cover;
     }
@@ -72,50 +73,8 @@
       cursor: default;
       color: #777777 !important;
     }
-    .novrex-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 9999;
-    }
-    .novrex-modal-backdrop.open {
-      display: flex;
-    }
-    .novrex-modal-box {
-      background: #ffffff;
-      border: 1px solid #b8b8b8;
-      width: 100%;
-      max-width: 460px;
-      padding: 18px;
-      box-shadow: 0 4px 18px rgba(0,0,0,0.3);
-    }
-    .novrex-modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid #e3e3e3;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
-    }
-    .novrex-modal-header h3 {
-      margin: 0;
-      font-size: 17px;
-      font-weight: 600;
-      color: #191919;
-    }
-    .novrex-modal-close {
-      background: none;
-      border: none;
-      font-size: 20px;
-      line-height: 1;
-      cursor: pointer;
-      color: #666;
-    }
     .novrex-field {
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
     .novrex-field label {
       display: block;
@@ -126,41 +85,94 @@
     }
     .novrex-field input[type="text"],
     .novrex-field input[type="number"],
+    .novrex-field input[type="file"],
     .novrex-field textarea,
     .novrex-field select {
       width: 100%;
+      max-width: 440px;
       padding: 7px 9px;
       border: 1px solid #b8b8b8;
       font-size: 13px;
       box-sizing: border-box;
+      background: #fff;
     }
-    .novrex-modal-footer {
+    .novrex-upload-grid {
       display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-      margin-top: 14px;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 14px;
     }
-    .novrex-status {
+    .novrex-upload-card {
+      border: 1px solid #dcdcdc;
+      background: #fafafa;
+      padding: 10px;
+      width: 210px;
+      box-sizing: border-box;
+    }
+    .novrex-upload-card label {
       font-size: 12px;
-      color: #0074bd;
-      margin-top: 8px;
+      font-weight: 700;
+      color: #333;
+      display: block;
+      margin-bottom: 6px;
     }
-    .novrex-error {
-      color: #d9534f;
+    .novrex-preview-box {
+      width: 100%;
+      background: #eaeaea;
+      border: 1px solid #ccc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-bottom: 8px;
+      color: #777;
+      font-size: 11px;
+    }
+    .novrex-preview-box.thumb {
+      aspect-ratio: 16 / 9;
+    }
+    .novrex-preview-box.icon {
+      width: 100px;
+      height: 100px;
+    }
+    .novrex-preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .novrex-preview-box img.visible {
+      display: block;
     }
     .novrex-debug-box,
-    #error-box.show {
+    #error-box {
+      display: none;
       background: #fff3cd;
       border: 1px solid #ffeeba;
       color: #856404;
       padding: 8px 12px;
       margin-bottom: 10px;
       font-size: 12px;
+    }
+    .novrex-debug-box.show,
+    #error-box.show {
       display: block;
     }
-    .novrex-debug-box,
-    #error-box {
+    .novrex-status-msg {
+      font-size: 12px;
+      margin-top: 8px;
+      color: #0074BD;
+      font-weight: 600;
+    }
+    .novrex-status-msg.err {
+      color: #d9534f;
+    }
+    .section-form {
       display: none;
+      padding: 12px 0;
+    }
+    .section-form.active {
+      display: block;
     }
     #image-preview-box {
       display: none;
@@ -180,49 +192,6 @@
       max-height: 72px;
       border: 1px solid #ccc;
     }
-    .section-form {
-      display: none;
-      padding: 12px 0;
-    }
-    .section-form.active {
-      display: block;
-    }
-    .nvx-game-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-      gap: 12px;
-      margin-top: 10px;
-    }
-    .nvx-game-tile {
-      border: 1px solid #dcdcdc;
-      background: #fff;
-      padding: 8px;
-      text-decoration: none;
-      color: inherit;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .nvx-game-thumb {
-      width: 100%;
-      height: 100px;
-      object-fit: cover;
-      border: 1px solid #e5e5e5;
-    }
-    .nvx-game-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: #191919;
-    }
-    .nvx-game-creator {
-      font-size: 11px;
-      color: #666;
-    }
-    .nvx-empty-note {
-      color: #757575;
-      padding: 10px 0;
-      font-size: 13px;
-    }
     #catalog-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -238,10 +207,18 @@
       justify-content: space-between;
       gap: 6px;
     }
+    .item-img-wrap {
+      width: 100%;
+      height: 120px;
+      background: #f2f2f2;
+      border: 1px solid #e5e5e5;
+      overflow: hidden;
+    }
     .item-img {
       width: 100%;
-      height: 100px;
+      height: 100%;
       object-fit: cover;
+      display: block;
     }
     .item-title {
       font-size: 13px;
@@ -324,7 +301,7 @@
     <div id="navigation" class="rbx-left-col light-theme gotham-font" data-behavior="left-col">
       <ul>
         <li class="text-lead">
-          <a class="text-nav font-header-2 text-overflow" href="/users/profile" id="left-profile-link"><span id="nvx-left-username">Guest</span></a>
+          <a class="text-nav font-header-2 text-overflow" href="/users/profile" id="left-profile-link" title="Guest"><span id="nvx-left-username">Guest</span></a>
         </li>
         <li class="rbx-divider"></li>
       </ul>
@@ -364,7 +341,7 @@
                   </div>
 
                   <div>
-                    <div id="MyCreationsTab" class="tab-active">
+                    <div id="MyCreationsTab" class="tab-active" style="display: block;">
                       <div class="BuildPageContent" data-groupid="">
                         <input id="assetTypeId" name="assetTypeId" type="hidden" value="0">
                         <input id="isTgaUploadEnabled" name="isTgaUploadEnabled" type="hidden" value="True">
@@ -372,7 +349,7 @@
                         <table id="build-page" data-asset-type-id="0" data-showcases-enabled="true" data-edit-opens-studio="True">
                           <tbody><tr>
                             <td class="menu-area divider-right">
-                              <a href="#games" data-tab="game" class="tab-item tab-item-selected tab-btn active">Games</a>
+                              <a href="#games" data-tab="game" class="tab-item tab-btn active tab-item-selected">Games</a>
                               <a href="#places" class="tab-item tab-item-disabled" aria-disabled="true" tabindex="-1">Places</a>
                               <a href="#models" data-tab="toolbox" class="tab-item tab-btn">Models</a>
                               <a href="#decals" data-tab="image" class="tab-item tab-btn">Decals</a>
@@ -414,18 +391,21 @@
                                   <td class="content-title">
                                     <div>
                                       <h2 id="section-heading" class="header-text">Games</h2>
-                                      <span class="aside-text" id="nvx-home-greeting"></span>
+                                      <span class="aside-text" id="nvx-home-greeting">Hello, Guest!</span>
                                     </div>
                                   </td>
                                 </tr>
                               </tbody></table>
 
-                              <form id="form-game" class="section-form active" onsubmit="publishGame(event)">
-                                <div class="novrex-field"><label for="game-title">Game Title</label><input id="game-title" type="text" required></div>
+                              <form id="form-game" class="section-form active" onsubmit="handlePublishGame(event)">
+                                <div class="novrex-field">
+                                  <label for="game-title">Game Title</label>
+                                  <input id="game-title" type="text" required="">
+                                </div>
                                 <div class="novrex-field">
                                   <label for="game-year">Year</label>
-                                  <select id="game-year" required>
-                                    <option value="2016" selected>2016</option>
+                                  <select id="game-year" required="">
+                                    <option value="2016" selected="">2016</option>
                                     <option value="2015">2015</option>
                                     <option value="2014">2014</option>
                                     <option value="2013">2013</option>
@@ -434,15 +414,42 @@
                                     <option value="2010">2010</option>
                                   </select>
                                 </div>
-                                <div class="novrex-field"><label for="game-thumb">Thumbnail URL</label><input id="game-thumb" type="text" placeholder="https://..."></div>
-                                <div class="novrex-field"><label for="game-file">Place File (.rbxl / .rbxlx)</label><input id="game-file" type="file" accept=".rbxl,.rbxlx,.xml" required></div>
+
+                                <div class="novrex-upload-grid">
+                                  <div class="novrex-upload-card">
+                                    <label for="game-thumb-file">Game Thumbnail (16:9)</label>
+                                    <div class="novrex-preview-box thumb">
+                                      <span id="game-thumb-placeholder">No thumbnail</span>
+                                      <img id="game-thumb-preview" alt="Thumbnail preview">
+                                    </div>
+                                    <input id="game-thumb-file" type="file" accept="image/*" onchange="previewGameImage('game-thumb-file', 'game-thumb-preview', 'game-thumb-placeholder')">
+                                    <input id="game-thumb" type="hidden">
+                                  </div>
+
+                                  <div class="novrex-upload-card">
+                                    <label for="game-icon-file">Game Icon (Square)</label>
+                                    <div class="novrex-preview-box icon">
+                                      <span id="game-icon-placeholder">No icon</span>
+                                      <img id="game-icon-preview" alt="Icon preview">
+                                    </div>
+                                    <input id="game-icon-file" type="file" accept="image/*" onchange="previewGameImage('game-icon-file', 'game-icon-preview', 'game-icon-placeholder')">
+                                    <input id="game-icon" type="hidden">
+                                  </div>
+                                </div>
+
+                                <div class="novrex-field">
+                                  <label for="game-file">Place File (.rbxl / .rbxlx)</label>
+                                  <input id="game-file" type="file" accept=".rbxl,.rbxlx,.xml" required="">
+                                </div>
+
                                 <button id="pub-game-btn" class="btn-medium btn-primary" type="submit">Publish Game</button>
+                                <div id="game-upload-status" class="novrex-status-msg"></div>
                               </form>
 
                               <form id="image-upload-form" onsubmit="publishImageAsset(event)">
                                 <div id="form-image" class="section-form">
-                                  <div class="novrex-field"><label for="image-name">Decal Name</label><input id="image-name" type="text" required></div>
-                                  <div class="novrex-field"><label for="image-file">Image File</label><input id="image-file" type="file" accept="image/*" onchange="previewCompressedImage()" required></div>
+                                  <div class="novrex-field"><label for="image-name">Decal Name</label><input id="image-name" type="text" required=""></div>
+                                  <div class="novrex-field"><label for="image-file">Image File</label><input id="image-file" type="file" accept="image/*" onchange="previewCompressedImage()" required=""></div>
                                   <div id="image-preview-box">
                                     <img id="image-preview-img" alt="Preview">
                                     <div id="image-preview-meta"></div>
@@ -452,13 +459,13 @@
                               </form>
 
                               <form id="form-toolbox" class="section-form" onsubmit="publishToolboxItem(event)">
-                                <div class="novrex-field"><label for="toolbox-name">Model Name</label><input id="toolbox-name" type="text" required></div>
-                                <div class="novrex-field"><label for="toolbox-file">Model File (.rbxmx / .xml)</label><input id="toolbox-file" type="file" accept=".rbxmx,.xml" required></div>
+                                <div class="novrex-field"><label for="toolbox-name">Model Name</label><input id="toolbox-name" type="text" required=""></div>
+                                <div class="novrex-field"><label for="toolbox-file">Model File (.rbxmx / .xml)</label><input id="toolbox-file" type="file" accept=".rbxmx,.xml" required=""></div>
                                 <button id="pub-toolbox-btn" class="btn-medium btn-primary" type="submit">Publish to Toolbox</button>
                               </form>
 
-                              <form id="form-catalog" class="section-form" onsubmit="publishCatalogItem(event)">
-                                <div class="novrex-field"><label for="item-name">Item Name</label><input id="item-name" type="text" required></div>
+                              <form id="form-catalog" class="section-form" onsubmit="handlePublishCatalogItem(event)">
+                                <div class="novrex-field"><label for="item-name">Item Name</label><input id="item-name" type="text" required=""></div>
                                 <div class="novrex-field">
                                   <label for="item-category">Category</label>
                                   <select id="item-category">
@@ -469,27 +476,36 @@
                                     <option value="Gear">Gear</option>
                                   </select>
                                 </div>
-                                <div class="novrex-field"><label for="item-img">Image URL</label><input id="item-img" type="text" placeholder="https://..."></div>
+                                <div class="novrex-upload-card" style="margin-bottom:14px;">
+                                  <label for="item-img-file">Item Image</label>
+                                  <div class="novrex-preview-box icon">
+                                    <span id="item-img-placeholder">No image</span>
+                                    <img id="item-img-preview" alt="Item preview">
+                                  </div>
+                                  <input id="item-img-file" type="file" accept="image/*" onchange="previewGameImage('item-img-file', 'item-img-preview', 'item-img-placeholder')" required="">
+                                  <input id="item-img" type="hidden">
+                                </div>
                                 <div class="novrex-field"><label for="item-price">Price (Robux)</label><input id="item-price" type="number" min="0" value="0"></div>
                                 <button id="pub-item-btn" class="btn-medium btn-primary" type="submit">Publish Item &amp; Add to Inventory</button>
+                                <div id="catalog-upload-status" class="novrex-status-msg"></div>
                               </form>
 
                               <form id="form-plugin" class="section-form" onsubmit="publishPlugin(event)">
-                                <div class="novrex-field"><label for="plugin-name">Plugin Name</label><input id="plugin-name" type="text" required></div>
+                                <div class="novrex-field"><label for="plugin-name">Plugin Name</label><input id="plugin-name" type="text" required=""></div>
                                 <div class="novrex-field"><label for="plugin-asset-id">Asset ID (Optional)</label><input id="plugin-asset-id" type="text"></div>
                                 <div class="novrex-field"><label for="plugin-file">Plugin File (Optional)</label><input id="plugin-file" type="file"></div>
-                                <div class="novrex-field"><label><input id="plugin-enabled" type="checkbox" checked> Enabled</label></div>
+                                <div class="novrex-field"><label><input id="plugin-enabled" type="checkbox" checked=""> Enabled</label></div>
                                 <button id="pub-plugin-btn" class="btn-medium btn-primary" type="submit">Publish Plugin</button>
                               </form>
 
-                              <div id="nvx-nav-auth" style="display:none;"></div>
+                              <div id="nvx-nav-auth" style="display:none;"><a href="https://btip.cc.cd/login" class="nvx-auth-link-btn">Log In</a><a href="https://btip.cc.cd/signup" class="nvx-auth-link-btn">Sign Up</a></div>
                             </td>
                           </tr>
                         </tbody></table>
                       </div>
                     </div>
 
-                    <div id="LibraryTab" style="display:none;">
+                    <div id="LibraryTab" style="display: none;">
                       <div style="padding:16px;">
                         <h3>Catalog &amp; Library</h3>
                         <div id="catalog-grid"></div>
@@ -511,6 +527,116 @@
   </div>
 
   <script>
+    const SUPABASE_BUCKET = "game-assets";
+
+    function getSupabaseClient() {
+      if (window.supabaseClient) return window.supabaseClient;
+      if (window.sb) return window.sb;
+      if (window._supabase) return window._supabase;
+      return null;
+    }
+
+    function previewGameImage(inputId, imgId, placeholderId) {
+      const input = document.getElementById(inputId);
+      const img = document.getElementById(imgId);
+      const placeholder = document.getElementById(placeholderId);
+      const file = input && input.files ? input.files[0] : null;
+      if (!file) {
+        if (img) {
+          img.src = "";
+          img.classList.remove("visible");
+        }
+        if (placeholder) placeholder.style.display = "inline";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        img.src = e.target.result;
+        img.classList.add("visible");
+        if (placeholder) placeholder.style.display = "none";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function uploadFileToSupabase(file, folder) {
+      const client = getSupabaseClient();
+      if (!client) {
+        throw new Error("Supabase client not found. Make sure /js/index.js exposes window.supabaseClient.");
+      }
+      const cleanExt = (file.name.split(".").pop() || "png").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+      const fileName = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${cleanExt}`;
+      const { error: uploadError } = await client.storage
+        .from(SUPABASE_BUCKET)
+        .upload(fileName, file, { cacheControl: "3600", upsert: false });
+
+      if (uploadError) {
+        throw uploadError;
+      }
+      const { data } = client.storage.from(SUPABASE_BUCKET).getPublicUrl(fileName);
+      return data.publicUrl;
+    }
+
+    async function handlePublishGame(e) {
+      e.preventDefault();
+      const btn = document.getElementById("pub-game-btn");
+      const status = document.getElementById("game-upload-status");
+      const thumbInput = document.getElementById("game-thumb-file");
+      const iconInput = document.getElementById("game-icon-file");
+      const thumbHidden = document.getElementById("game-thumb");
+      const iconHidden = document.getElementById("game-icon");
+
+      btn.disabled = true;
+      status.classList.remove("err");
+      status.textContent = "Uploading images to Supabase...";
+
+      try {
+        if (thumbInput.files && thumbInput.files[0]) {
+          thumbHidden.value = await uploadFileToSupabase(thumbInput.files[0], "thumbnails");
+        }
+        if (iconInput.files && iconInput.files[0]) {
+          iconHidden.value = await uploadFileToSupabase(iconInput.files[0], "icons");
+        }
+        status.textContent = "Publishing game...";
+        if (typeof window.publishGame === "function") {
+          await window.publishGame(e);
+        }
+        status.textContent = "Game published!";
+      } catch (err) {
+        status.classList.add("err");
+        status.textContent = "Upload failed: " + (err.message || err);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handlePublishCatalogItem(e) {
+      e.preventDefault();
+      const btn = document.getElementById("pub-item-btn");
+      const status = document.getElementById("catalog-upload-status");
+      const imgInput = document.getElementById("item-img-file");
+      const imgHidden = document.getElementById("item-img");
+
+      btn.disabled = true;
+      status.classList.remove("err");
+      status.textContent = "Uploading image to Supabase...";
+
+      try {
+        if (imgInput.files && imgInput.files[0]) {
+          imgHidden.value = await uploadFileToSupabase(imgInput.files[0], "catalog");
+        }
+        status.textContent = "Publishing item...";
+        if (typeof window.publishCatalogItem === "function") {
+          await window.publishCatalogItem(e);
+        }
+        status.textContent = "Item published!";
+      } catch (err) {
+        status.classList.add("err");
+        status.textContent = "Upload failed: " + (err.message || err);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
       const myTab = document.getElementById("MyCreationsTabLink");
       const libTab = document.getElementById("LibraryTabLink");
@@ -567,4 +693,5 @@
       });
     });
   </script>
-</body></html>
+</body>
+</html>
